@@ -16,7 +16,15 @@ add it to the call deck too when the deck is left behind after the call.
 Config lives outside the repo: `~/.config/proposal-tracker/endpoint` (Worker URL) and
 `~/.config/proposal-tracker/admin_token` (the Worker's `ADMIN_TOKEN`).
 
-## Per proposal (4 steps)
+## Fastest path: upload in the dashboard
+
+Dashboard → «+ Новий пропоузал» → «Завантажити файл»: pick the proposal `.html` (plus its `assets/` folder if it
+has images), check the pricing slide the form guessed from the headings, add recipients. The Worker stores the files
+in R2, serves them at `/p/<id>/` with the snippet and `pt-pricing` injected, and returns one link per person and a
+«Подивитись» link (`?pt=off`). No Netlify site, no code to paste. Slides are named by their first heading in the
+report; any link that leaves the page (mailto, calendar, PDF) counts as a click.
+
+## Per proposal, self-hosted (4 steps)
 
 1. **Mark what matters in the HTML.**
    - Pricing / Investment slide: `<section class="slide" data-track="pricing">`. This name is load-bearing:

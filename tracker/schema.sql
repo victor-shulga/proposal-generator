@@ -4,7 +4,9 @@ CREATE TABLE IF NOT EXISTS proposals (
   url TEXT,
   crm_company_id TEXT,
   created_ts INTEGER NOT NULL,
-  archived INTEGER NOT NULL DEFAULT 0
+  archived INTEGER NOT NULL DEFAULT 0,
+  pricing_slide INTEGER,            -- 0-based index of the pricing slide for hosted files
+  hosted INTEGER NOT NULL DEFAULT 0 -- 1 = files uploaded to R2, served at /p/<id>/
 );
 
 CREATE TABLE IF NOT EXISTS recipients (
@@ -40,3 +42,4 @@ CREATE TABLE IF NOT EXISTS alerts (
 CREATE INDEX IF NOT EXISTS alerts_prk ON alerts (proposal_id, recipient, kind, ts);
 
 -- added 2026-10-07; on an existing DB run: ALTER TABLE proposals ADD COLUMN archived INTEGER NOT NULL DEFAULT 0;
+-- added 2026-10-07: ALTER TABLE proposals ADD COLUMN pricing_slide INTEGER; ALTER TABLE proposals ADD COLUMN hosted INTEGER NOT NULL DEFAULT 0;

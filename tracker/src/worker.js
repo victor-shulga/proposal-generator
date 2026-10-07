@@ -13,6 +13,8 @@
  *   GET  /admin/report?p=<id>    per-recipient summary              (Bearer ADMIN_TOKEN)
  *   GET  /admin/alerts           latest alerts, all proposals       (Bearer ADMIN_TOKEN)
  *   POST /admin/archive          {id, archived: true|false}         (Bearer ADMIN_TOKEN)
+ *   PUT  /admin/upload?p=<id>&path=<file>   upload one file of a hosted proposal (Bearer ADMIN_TOKEN, R2)
+ *   GET  /p/<id>/[path]          hosted proposal; HTML gets the tracking snippet injected
  *   GET  /                       dashboard (static, public/; data needs the token)
  *   GET  /health
  *
@@ -25,6 +27,13 @@
 const REOPEN_GAP_MS = 6 * 3600e3;   // a visit after 6h of silence counts as "came back"
 const PRICING_MIN_MS = 10e3;        // pricing slide must stay on screen 10s to count as read
 const MAX_BODY = 8192;
+const MAX_FILE = 20 * 1024 * 1024;
+const TYPES = {
+  html: 'text/html; charset=utf-8', htm: 'text/html; charset=utf-8', css: 'text/css; charset=utf-8',
+  js: 'text/javascript; charset=utf-8', json: 'application/json', svg: 'image/svg+xml', png: 'image/png',
+  jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif', ico: 'image/x-icon',
+  pdf: 'application/pdf', woff: 'font/woff', woff2: 'font/woff2', ttf: 'font/ttf', mp4: 'video/mp4', webm: 'video/webm',
+};
 
 export default {
   async fetch(req, env, ctx) {
@@ -33,6 +42,7 @@ export default {
       if (req.method === 'OPTIONS') return cors(new Response(null, { status: 204 }));
       if (url.pathname === '/health') return json({ ok: true });
       if (url.pathname === '/e' && req.method === 'POST') return cors(await beacon(req, env, ctx));
+      if (url.pathname.startsWith('/p/') && req.method === 'GET') return serveHosted(url, env);
       if (url.pathname.startsWith('/admin/')) {
         if (!authed(req, env)) return json({ error: 'unauthorized' }, 401);
         if (url.pathname === '/admin/proposals' && req.method === 'POST') return addProposal(req, env);
@@ -40,6 +50,7 @@ export default {
         if (url.pathname === '/admin/report' && req.method === 'GET') return report(env, url.searchParams.get('p'));
         if (url.pathname === '/admin/alerts' && req.method === 'GET') return listAlerts(env);
         if (url.pathname === '/admin/archive' && req.method === 'POST') return archive(req, env);
+        if (url.pathname === '/admin/upload' && req.method === 'PUT') return upload(req, env, url);
       }
       return json({ error: 'not found' }, 404);
     } catch (e) {
@@ -203,9 +214,11 @@ async function addProposal(req, env) {
   if (!id || !/^[a-z0-9][a-z0-9-]*$/.test(id)) return json({ error: 'id: lowercase letters, digits, dashes' }, 400);
   const now = Date.now();
   await env.DB.prepare(
-    `INSERT INTO proposals (id, label, url, crm_company_id, created_ts) VALUES (?,?,?,?,?)
-     ON CONFLICT(id) DO UPDATE SET label = excluded.label, url = excluded.url, crm_company_id = excluded.crm_company_id`
-  ).bind(id, clean(b.label, 120), clean(b.url, 300), clean(b.crm_company_id, 64), now).run();
+    `INSERT INTO proposals (id, label, url, crm_company_id, created_ts, pricing_slide) VALUES (?,?,?,?,?,?)
+     ON CONFLICT(id) DO UPDATE SET label = excluded.label, url = excluded.url, crm_company_id = excluded.crm_company_id,
+       pricing_slide = COALESCE(excluded.pricing_slide, proposals.pricing_slide)`
+  ).bind(id, clean(b.label, 120), clean(b.url, 300), clean(b.crm_company_id, 64), now,
+         Number.isInteger(b.pricing_slide) ? b.pricing_slide : null).run();
 
   const out = [];
   for (const name of (Array.isArray(b.recipients) ? b.recipients : []).slice(0, 50)) {
@@ -224,7 +237,7 @@ async function addProposal(req, env) {
 
 async function listProposals(env) {
   const { results } = await env.DB.prepare(
-    `SELECT p.id, p.label, p.url, p.crm_company_id, p.created_ts, COALESCE(p.archived, 0) AS archived,
+    `SELECT p.id, p.label, p.url, p.crm_company_id, p.created_ts, COALESCE(p.archived, 0) AS archived, p.pricing_slide, p.hosted,
             (SELECT MAX(ts) FROM events e WHERE e.proposal_id = p.id) AS last_seen,
             (SELECT COUNT(DISTINCT session) FROM events e WHERE e.proposal_id = p.id) AS sessions,
             (SELECT COUNT(*) FROM recipients r WHERE r.proposal_id = p.id) AS recipients,
@@ -290,6 +303,64 @@ async function report(env, p) {
   }));
   const silent = recips.filter(x => !people.some(y => y.recipient === x.token)).map(x => x.name);
   return json({ proposal, recipients: recips, viewers: rows, not_opened: silent });
+}
+
+/* ── hosted proposals (R2) ───────────────────────────────────────────────── */
+
+// The dashboard uploads the proposal file(s); the Worker serves them at /p/<id>/ and injects
+// the tracking snippet, so the proposal needs no Netlify site and no manual code paste.
+async function upload(req, env, url) {
+  const id = clean(url.searchParams.get('p'), 64);
+  const proposal = id && await env.DB.prepare('SELECT id FROM proposals WHERE id = ?').bind(id).first();
+  if (!proposal) return json({ error: 'register the proposal first' }, 400);
+  const path = safePath(url.searchParams.get('path') || 'index.html');
+  if (!path) return json({ error: 'bad path' }, 400);
+  const len = Number(req.headers.get('content-length') || 0);
+  if (len > MAX_FILE) return json({ error: 'file over 20 MB' }, 413);
+  const ext = path.split('.').pop().toLowerCase();
+  await env.FILES.put(`${id}/${path}`, req.body, { httpMetadata: { contentType: TYPES[ext] || 'application/octet-stream' } });
+  if (path === 'index.html') {
+    const base = `${url.origin}/p/${id}/`;
+    await env.DB.prepare('UPDATE proposals SET hosted = 1, url = ? WHERE id = ?').bind(base, id).run();
+  }
+  return json({ ok: true, id, path });
+}
+
+async function serveHosted(url, env) {
+  const m = url.pathname.match(/^\/p\/([a-z0-9][a-z0-9-]*)(\/.*)?$/);
+  if (!m) return new Response('Not found', { status: 404 });
+  const id = m[1];
+  if (!m[2]) return Response.redirect(`${url.origin}/p/${id}/${url.search}`, 301);   // relative asset paths need the slash
+  let path = safePath(decodeURIComponent(m[2].slice(1)) || 'index.html');
+  if (!path) return new Response('Not found', { status: 404 });
+  if (path.endsWith('/')) path += 'index.html';
+  const obj = await env.FILES.get(`${id}/${path}`);
+  if (!obj) return new Response('Not found', { status: 404 });
+  const headers = new Headers({
+    'Content-Type': obj.httpMetadata?.contentType || 'application/octet-stream',
+    'X-Robots-Tag': 'noindex, nofollow',
+    'Cache-Control': 'private, max-age=60',
+    'Referrer-Policy': 'no-referrer',
+  });
+  if (!headers.get('Content-Type').startsWith('text/html')) return new Response(obj.body, { headers });
+
+  const proposal = await env.DB.prepare('SELECT pricing_slide FROM proposals WHERE id = ?').bind(id).first();
+  const snippet = await (await env.ASSETS.fetch(new Request(`${url.origin}/t.js`))).text();
+  const metas = `<meta name="pt-endpoint" content="${url.origin}"><meta name="pt-id" content="${id}">` +
+    (Number.isInteger(proposal?.pricing_slide) ? `<meta name="pt-pricing" content="${proposal.pricing_slide}">` : '') +
+    '<meta name="robots" content="noindex,nofollow">';
+  const res = new Response(obj.body, { headers });
+  return new HTMLRewriter()
+    .on('head', { element(el) { el.append(metas, { html: true }); } })
+    .on('body', { element(el) { el.append(`<script>${snippet}</script>`, { html: true }); } })
+    .transform(res);
+}
+
+function safePath(p) {
+  if (p === null || p === undefined) return null;
+  const s = String(p).replace(/\\/g, '/').replace(/^\/+/, '');
+  if (s.split('/').some(seg => seg === '..' || seg.startsWith('.'))) return null;
+  return s.slice(0, 300);
 }
 
 /* ── helpers ─────────────────────────────────────────────────────────────── */

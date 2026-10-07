@@ -165,7 +165,9 @@ source folder to its own siteId immediately.
 
 ### 6d · Turn on tracking (send proposal; default on)
 
-Full guide: `reference/tracking.md`. Short version, after the deploy URL exists:
+Full guide: `reference/tracking.md`. Fastest: upload the send-proposal `.html` in the tracker dashboard
+(«+ Новий пропоузал» → «Завантажити файл»); it hosts the file, injects tracking and gives the links, so Step 6c
+is optional. Self-hosted version, after the deploy URL exists:
 
 ```bash
 scripts/proposal-track.py add <client>-<deal> --url <live send-proposal URL> \

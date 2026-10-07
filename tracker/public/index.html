@@ -119,6 +119,13 @@ dialog::backdrop{background:rgba(22,21,19,.45)}
 .dlg{padding:26px 28px}
 .dlg h2{font-size:22px}
 .dlg .row{display:flex;gap:10px;justify-content:flex-end;margin-top:20px}
+.dlg{max-height:88vh;overflow-y:auto}
+.seg{display:flex;gap:4px;background:var(--card);border-radius:var(--r-md);padding:4px;margin-top:16px}
+.seg-b{flex:1;border:0;background:transparent;padding:8px 10px;border-radius:7px;font-family:var(--display);font-weight:700;font-size:13px;color:var(--muted);cursor:pointer}
+.seg-b.on{background:#fff;color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.08)}
+.hint{font-size:12.5px;color:var(--muted);margin-top:6px}
+input[type=file]{padding:8px;background:var(--soft)}
+.progress{font-size:13px;color:var(--muted);margin-top:10px}
 .links{display:flex;flex-direction:column;gap:8px;margin-top:12px}
 .link-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center;border:1px solid var(--line);border-radius:var(--r-md);padding:8px 10px}
 .link-row .n{font-weight:600;color:var(--ink);font-size:13px}
@@ -241,8 +248,27 @@ dialog::backdrop{background:rgba(22,21,19,.45)}
     <h2>Новий пропоузал</h2>
     <label>Назва <small>як бачитимете в списку</small></label>
     <input name="label" placeholder="Клієнт · угода" required>
-    <label>Лінк на пропоузал</label>
-    <input name="url" type="url" placeholder="https://client-proposals.netlify.app/send-proposal.html" required>
+    <div id="src-block">
+      <div class="seg" role="tablist">
+        <button type="button" class="seg-b on" data-src="file">Завантажити файл</button>
+        <button type="button" class="seg-b" data-src="link">Вже викладений лінк</button>
+      </div>
+      <div id="src-file">
+        <label>Файл пропоузала <small>.html з proposal-generator; код трекінгу вшиється сам</small></label>
+        <input name="file" type="file" accept=".html,.htm,text/html">
+        <label>Картинки й інші файли <small>необов'язково; папка поруч із .html, напр. assets/</small></label>
+        <input name="extras" type="file" multiple webkitdirectory>
+        <div id="slides-pick" class="hidden">
+          <label>Слайд із цінами <small>на ньому трекер рахує «читав ціни»</small></label>
+          <select name="pricing" style="width:100%"></select>
+          <div class="hint" id="slides-hint"></div>
+        </div>
+      </div>
+      <div id="src-link" class="hidden">
+        <label>Лінк на пропоузал</label>
+        <input name="url" type="url" placeholder="https://client-proposals.netlify.app/send-proposal.html">
+      </div>
+    </div>
     <label>ID <small>латиниця, цифри, дефіс; лишається в коді сторінки</small></label>
     <input name="id" pattern="[a-z0-9][a-z0-9\-]*" placeholder="client-deal" required>
     <label>Кому <small>одна людина на рядок, напр. «Jane Doe (CEO)»</small></label>
@@ -257,10 +283,15 @@ dialog::backdrop{background:rgba(22,21,19,.45)}
   </form>
   <div class="dlg hidden" id="new-done">
     <h2>Готово: лінки для кожного</h2>
-    <p style="color:var(--muted);font-size:14px;margin:8px 0 0">Крок 1. Вставте код у сторінку (meta-теги в &lt;head&gt;, скрипт перед &lt;/body&gt;) і передеплойте.<br>
+    <p id="done-link" style="color:var(--muted);font-size:14px;margin:8px 0 0">Крок 1. Вставте код у сторінку (meta-теги в &lt;head&gt;, скрипт перед &lt;/body&gt;) і передеплойте.<br>
       Крок 2. Відкрийте сторінку один раз зі своїм лінком <code>?pt=off</code>, щоб не рахувати себе.<br>
       Крок 3. Кожній людині свій лінк.</p>
-    <div class="row" style="justify-content:flex-start"><button class="btn btn-ghost btn-sm" type="button" id="copy-snippet">Скопіювати код для сторінки</button></div>
+    <p id="done-file" class="hidden" style="color:var(--muted);font-size:14px;margin:8px 0 0">Пропоузал викладено на цьому домені, трекінг уже вшитий.
+      «Подивитись» відкриває його без запису в статистику. Кожній людині надсилайте її власний лінк.</p>
+    <div class="row" style="justify-content:flex-start;flex-wrap:wrap">
+      <a class="btn btn-primary btn-sm hidden" id="preview" target="_blank" rel="noopener">Подивитись пропоузал</a>
+      <button class="btn btn-ghost btn-sm" type="button" id="copy-snippet">Скопіювати код для сторінки</button>
+    </div>
     <div class="links" id="new-links"></div>
     <div class="row"><button class="btn btn-primary" type="button" id="dlg-close">Закрити</button></div>
   </div>
@@ -425,7 +456,8 @@ dialog::backdrop{background:rgba(22,21,19,.45)}
         (p.crm_company_id ? ' · Twenty ✓' : '') + '</div></div>' +
         '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
           '<button class="btn btn-ghost btn-sm" type="button" id="add-people">+ Людина</button>' +
-          '<button class="btn btn-ghost btn-sm" type="button" id="snip">Код для сторінки</button>' +
+          (p.hosted ? '<a class="btn btn-ghost btn-sm" target="_blank" rel="noopener" href="' + esc(p.url + '?pt=off') + '">Подивитись</a>'
+                    : '<button class="btn btn-ghost btn-sm" type="button" id="snip">Код для сторінки</button>') +
           '<button class="btn btn-ghost btn-sm" type="button" id="arch">' + (p.archived ? 'Повернути з архіву' : 'В архів') + '</button>' +
         '</div></div>' +
       '<h3 style="font-size:16px;margin-top:6px">Хто що робив</h3>' +
@@ -440,7 +472,7 @@ dialog::backdrop{background:rgba(22,21,19,.45)}
     $('#arch').addEventListener('click', function(){
       api('/admin/archive', { method: 'POST', body: JSON.stringify({ id: p.id, archived: !p.archived }) }).then(function(){ toast(p.archived ? 'Повернуто' : 'В архіві'); state.current = null; load(); });
     });
-    $('#snip').addEventListener('click', function(){ snippet(p.id).then(function(s){ copy(s, 'Код скопійовано'); }); });
+    if ($('#snip')) $('#snip').addEventListener('click', function(){ snippet(p.id).then(function(s){ copy(s, 'Код скопійовано'); }); });
     $('#add-people').addEventListener('click', function(){ openDialog(p); });
     renderBars();
     if (window.__tips) window.__tips();
@@ -476,12 +508,59 @@ dialog::backdrop{background:rgba(22,21,19,.45)}
 
   // new proposal / add people
   var dlg = $('#dlg'), form = $('#new-form');
+  var srcMode = 'file', editing = null;
+  function setSrc(m){
+    srcMode = m;
+    document.querySelectorAll('.seg-b').forEach(function(b){ b.classList.toggle('on', b.dataset.src === m); });
+    $('#src-file').classList.toggle('hidden', m !== 'file');
+    $('#src-link').classList.toggle('hidden', m !== 'link');
+  }
+  document.querySelectorAll('.seg-b').forEach(function(b){ b.addEventListener('click', function(){ setSrc(b.dataset.src); }); });
   function openDialog(p){
-    form.reset(); $('#new-err').textContent = '';
-    form.classList.remove('hidden'); $('#new-done').classList.add('hidden');
+    form.reset(); $('#new-err').textContent = ''; delete form.id.dataset.touched; editing = p;
+    form.classList.remove('hidden'); $('#new-done').classList.add('hidden'); $('#slides-pick').classList.add('hidden');
+    $('#src-block').classList.toggle('hidden', Boolean(p));   // adding people keeps the file/link as is
+    setSrc('file');
     if (p) { form.label.value = p.label || ''; form.url.value = p.url || ''; form.id.value = p.id; form.crm.value = p.crm_company_id || ''; form.id.readOnly = true; }
     else form.id.readOnly = false;
     dlg.showModal();
+  }
+
+  // Read the slides out of the chosen file so the pricing slide can be picked, guessed by its heading.
+  var PRICE_RX = /ціна|ціни|вартість|інвестиц|бюджет|pricing|price|investment|cost/i;
+  form.file.addEventListener('change', function(){
+    var f = form.file.files[0]; if (!f) return;
+    f.text().then(function(html){
+      var doc = new DOMParser().parseFromString(html, 'text/html');
+      if (!form.label.value) {   // the page <title> names the deal better than the file name
+        var t = (doc.title || '').replace(/\s*·\s*Victor Shulga\s*$/i, '').trim();
+        form.label.value = t || f.name.replace(/\.html?$/i, '');
+        form.label.dispatchEvent(new Event('input'));
+      }
+      var slides = Array.prototype.slice.call(doc.querySelectorAll('.slide'));
+      var sel = form.pricing; sel.innerHTML = '<option value="">— немає слайда з цінами —</option>';
+      var guess = -1;
+      slides.forEach(function(el, i){
+        var h = el.querySelector('h1,h2,h3'); var t = h ? h.textContent.replace(/\s+/g, ' ').trim() : '(без заголовка)';
+        if (guess < 0 && (el.getAttribute('data-track') === 'pricing' || PRICE_RX.test(t))) guess = i;
+        var o = document.createElement('option'); o.value = i; o.textContent = (i + 1) + '. ' + t.slice(0, 70); sel.appendChild(o);
+      });
+      if (guess >= 0) sel.value = guess;
+      $('#slides-hint').textContent = slides.length ? ('Слайдів: ' + slides.length + (guess >= 0 ? '. Слайд цін знайдено за заголовком, перевірте.' : '. Слайд цін не знайдено, оберіть вручну.'))
+        : 'У файлі немає блоків class="slide": трекер рахуватиме відкриття й кліки, але не час на слайдах.';
+      $('#slides-pick').classList.remove('hidden');
+    });
+  });
+
+  function put(id, path, blob){
+    return fetch(API + '/admin/upload?p=' + encodeURIComponent(id) + '&path=' + encodeURIComponent(path), {
+      method: 'PUT', headers: { 'Authorization': 'Bearer ' + tok() }, body: blob,
+    }).then(function(r){ return r.json().then(function(j){ if (!r.ok) throw new Error(j.error || r.status); return j; }); });
+  }
+  function extraPath(f){
+    var rel = f.webkitRelativePath || f.name;
+    var parts = rel.split('/'); if (parts.length > 1) parts.shift();   // drop the chosen folder's own name
+    return parts.join('/');
   }
   $('#new-btn').addEventListener('click', function(){ openDialog(null); });
   $('#dlg-cancel').addEventListener('click', function(){ dlg.close(); });
@@ -493,15 +572,36 @@ dialog::backdrop{background:rgba(22,21,19,.45)}
   form.id.addEventListener('input', function(){ form.id.dataset.touched = '1'; });
   form.addEventListener('submit', function(e){
     e.preventDefault();
+    var hosting = !editing && srcMode === 'file';
+    var file = hosting ? form.file.files[0] : null;
+    if (hosting && !file) { $('#new-err').textContent = 'Оберіть .html файл пропоузала або перемкніться на «Вже викладений лінк».'; return; }
+    if (!editing && !hosting && !form.url.value.trim()) { $('#new-err').textContent = 'Вкажіть лінк на пропоузал.'; return; }
+    var id = form.id.value.trim();
     var body = {
-      id: form.id.value.trim(), label: form.label.value.trim(), url: form.url.value.trim(),
+      id: id, label: form.label.value.trim(),
+      url: editing ? (editing.url || '') : (hosting ? API + '/p/' + id + '/' : form.url.value.trim()),
       crm_company_id: form.crm.value.trim() || null,
       recipients: form.recipients.value.split('\n').map(function(s){ return s.trim(); }).filter(Boolean),
     };
+    if (hosting && form.pricing.value !== '') body.pricing_slide = parseInt(form.pricing.value, 10);
+    var btn = form.querySelector('[type=submit]'); btn.disabled = true;
+    $('#new-err').textContent = hosting ? 'Завантажую…' : '';
+    var registered;
     api('/admin/proposals', { method: 'POST', body: JSON.stringify(body) }).then(function(res){
-      if (!res.ok) { $('#new-err').textContent = res.error || 'Не вийшло'; return; }
+      if (!res.ok) throw new Error(res.error || 'Не вийшло');
+      registered = res;
+      if (!hosting) return;
+      var extras = Array.prototype.slice.call(form.extras.files || []).filter(function(f){ return !/(^|\/)\./.test(extraPath(f)); });
+      return put(id, 'index.html', file).then(function(){
+        return extras.reduce(function(chain, f){ return chain.then(function(){ return put(id, extraPath(f), f); }); }, Promise.resolve());
+      });
+    }).then(function(){
+      var res = registered; btn.disabled = false; $('#new-err').textContent = '';
       state.current = res.id;
       form.classList.add('hidden'); $('#new-done').classList.remove('hidden');
+      $('#done-file').classList.toggle('hidden', !hosting); $('#done-link').classList.toggle('hidden', hosting);
+      $('#copy-snippet').classList.toggle('hidden', hosting);
+      var pv = $('#preview'); pv.classList.toggle('hidden', !hosting); if (hosting) pv.href = body.url + '?pt=off';
       $('#new-links').innerHTML = res.recipients.map(function(x){
         var u = linkFor(body, x.token);
         return '<div class="link-row"><div><div class="n">' + esc(x.name) + '</div><div class="u">' + esc(u) + '</div></div>' +
@@ -509,7 +609,7 @@ dialog::backdrop{background:rgba(22,21,19,.45)}
       }).join('') || '<div class="empty">Без отримувачів: усі відкриття підуть як «без персонального лінка».</div>';
       $('#new-links').querySelectorAll('[data-copy]').forEach(function(b){ b.addEventListener('click', function(){ copy(b.dataset.copy, 'Лінк скопійовано'); }); });
       $('#copy-snippet').onclick = function(){ snippet(res.id).then(function(s){ copy(s, 'Код скопійовано'); }); };
-    });
+    }).catch(function(err){ btn.disabled = false; $('#new-err').textContent = 'Не вийшло: ' + err.message; });
   });
 
   load();

@@ -2,10 +2,11 @@
 {
   "name": "proposal-track",
   "main": "src/worker.js",
-  "assets": { "directory": "./public" },
+  "assets": { "directory": "./public", "binding": "ASSETS" },
   "compatibility_date": "2026-10-01",
   "workers_dev": true,
   "preview_urls": false,
+  "r2_buckets": [ { "binding": "FILES", "bucket_name": "proposal-files" } ],
   "d1_databases": [
     { "binding": "DB", "database_name": "proposal-track", "database_id": "<your-d1-id>" }
   ],
