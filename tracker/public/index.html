@@ -11,11 +11,11 @@
 <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700;800&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
 <style>
 :root{
-  --canvas:#FFFFFF; --card:#F7F5F1; --soft:#FAFAF8; --line:#E8E6E1; --line-soft:#F1EFEB;
-  --ink:#141413; --body:#3D3D3A; --muted:#6C6A64; --faint:#9A9892;
+  --canvas:#ECEAE4; --card:#F7F5F1; --soft:#F4F2EE; --line:#D9D5CC; --line-soft:#E8E5DE;
+  --ink:#141413; --body:#3D3D3A; --muted:#5E5C56; --faint:#8A8780;
   --coral:#E85A4F; --coral-deep:#C24235; --coral-soft:#FBEAE8;
   --forest:#2D5A4A; --forest-soft:#E8F0EC; --dark:#161513;
-  --bar:#D9D6CF;
+  --bar:#B9B4AA;
   --display:'Inter Tight',Inter,system-ui,sans-serif; --text:Inter,system-ui,sans-serif; --mono:'JetBrains Mono',ui-monospace,monospace;
   --r-sm:6px; --r-md:10px; --r-lg:16px;
 }
@@ -49,19 +49,24 @@ button{font:inherit}
 .head h1{font-size:40px}
 .head .sub{color:var(--muted);margin-top:8px;font-size:15px}
 
-.kpis{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:14px;margin:26px 0}
-.kpi{border:1px solid var(--line);border-radius:var(--r-lg);padding:18px 20px;background:#fff}
+.kpis{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:14px;margin:26px 0}
+.kpi{border:1px solid var(--line);border-radius:var(--r-lg);padding:18px 20px;background:#fff;box-shadow:0 1px 2px rgba(22,21,19,.06)}
+.kpi-dark{background:var(--dark);border-color:var(--dark)}
+.kpi.kpi-dark .n{color:#fff}.kpi.kpi-dark .c{color:#D8D5CE}
+.kpi .btns{margin-top:10px;font-size:12px;line-height:1.4;color:#E9E7E2;display:flex;flex-direction:column;gap:4px}
+.kpi .btns b{color:var(--coral)}
 .kpi .n{font-family:var(--display);font-weight:800;font-size:34px;color:var(--ink);letter-spacing:-.03em;line-height:1}
 .kpi .n small{font-size:18px;color:var(--faint);font-weight:700}
 .kpi .c{font-size:13px;color:var(--muted);margin-top:8px}
 
 .split{display:grid;grid-template-columns:minmax(0,360px) minmax(0,1fr);gap:18px;align-items:start}
-.panel{border:1px solid var(--line);border-radius:var(--r-lg);background:#fff;padding:20px 22px;margin-bottom:18px}
+.panel{border:1px solid var(--line);border-radius:var(--r-lg);background:#fff;padding:20px 22px;margin-bottom:18px;box-shadow:0 1px 2px rgba(22,21,19,.06)}
 .panel h2{font-size:19px;display:flex;align-items:center;gap:4px}
 .p-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:14px;flex-wrap:wrap}
 
 .plist{display:flex;flex-direction:column;gap:8px;margin-top:14px}
-.pitem{border:1px solid var(--line);border-radius:var(--r-md);padding:12px 14px;cursor:pointer;background:#fff;text-align:left;width:100%}
+.pitem{border:1px solid var(--line);border-radius:var(--r-md);padding:12px 14px;cursor:pointer;background:var(--soft);text-align:left;width:100%}
+.pitem.active{background:#fff}
 .pitem:hover{border-color:var(--faint)}
 .pitem.active{border-color:var(--ink);box-shadow:inset 3px 0 0 var(--coral)}
 .pitem .t{font-family:var(--display);font-weight:700;color:var(--ink);font-size:15px;line-height:1.25}
@@ -76,7 +81,7 @@ button{font:inherit}
 .det-meta{font-size:13px;color:var(--muted);margin-top:6px;word-break:break-all}
 
 table{width:100%;border-collapse:collapse;font-size:13.5px}
-th{font-family:var(--mono);font-size:10.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);font-weight:500;text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+th{font-family:var(--mono);font-size:10.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);font-weight:500;text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap;background:var(--soft)}
 td{padding:10px;border-bottom:1px solid var(--line-soft);vertical-align:top}
 td.num{font-variant-numeric:tabular-nums;white-space:nowrap}
 td .who{font-weight:600;color:var(--ink)}
@@ -88,7 +93,7 @@ td .sm{font-size:12px;color:var(--muted)}
 .bars{display:flex;flex-direction:column;gap:7px;margin-top:6px}
 .bar{display:grid;grid-template-columns:minmax(0,150px) minmax(0,1fr) 84px;gap:10px;align-items:center;font-size:13px}
 .bar .l{color:var(--body);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.bar .track{display:block;height:18px;background:var(--soft);border-radius:4px;overflow:hidden}
+.bar .track{display:block;height:18px;background:var(--line-soft);border-radius:4px;overflow:hidden}
 .bar .fill{display:block;height:100%;background:var(--bar);border-radius:4px}
 .bar.main .fill{background:var(--coral)}
 .bar.main .l{color:var(--ink);font-weight:600}
@@ -109,7 +114,7 @@ label small{font-weight:400;color:var(--muted)}
 
 /* login */
 .login{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px}
-.login-box{width:min(420px,100%);border:1px solid var(--line);border-radius:var(--r-lg);padding:32px}
+.login-box{width:min(420px,100%);border:1px solid var(--line);border-radius:var(--r-lg);padding:32px;background:#fff}
 .login-box h1{font-size:28px;margin:26px 0 8px}
 .login-box p{color:var(--muted);font-size:14px;margin:0 0 18px}
 .err{color:var(--coral-deep);font-size:13px;margin-top:10px;min-height:18px}
@@ -135,7 +140,7 @@ input[type=file]{padding:8px;background:var(--soft)}
 .toast.on{opacity:1}
 .foot-line{color:var(--faint);font-size:12px;text-align:center;padding:26px 0 40px}
 
-@media (max-width:1024px){.split{grid-template-columns:minmax(0,1fr)}.kpi{padding:16px}.kpi .n{font-size:28px}}
+@media (max-width:1024px){.kpis{grid-template-columns:repeat(3,minmax(0,1fr))}.split{grid-template-columns:minmax(0,1fr)}.kpi{padding:16px}.kpi .n{font-size:28px}}
 @media (max-width:760px){.head h1{font-size:30px}.top .btn-ghost{display:none}.bar{grid-template-columns:minmax(0,110px) minmax(0,1fr) 72px}}
 </style>
 <!-- info-tips: _shared/info-tips.html -->
@@ -369,9 +374,18 @@ input[type=file]{padding:8px;background:var(--soft)}
       [sum('pricing'), '', 'читали ціни 10+ с'],
       [sum('forwarded'), '', 'відкрили з 2+ пристроїв'],
     ];
+    // which buttons were clicked, across active proposals; the author's clicks are not counted
+    var btn = {};
+    a.forEach(function(p){ (p.cta_labels || '').split('\n').forEach(function(x){
+      var i = x.lastIndexOf('|'); if (i < 1) return; var l = x.slice(0, i); btn[l] = (btn[l] || 0) + Number(x.slice(i + 1));
+    }); });
+    var names = Object.keys(btn).sort(function(x, y){ return btn[y] - btn[x]; });
+    var clicked = '<div class="kpi kpi-dark"><div class="n">' + sum('cta_people') + '</div><div class="c">натиснули кнопку</div>' +
+      '<div class="btns">' + (names.length ? names.slice(0, 4).map(function(l){ return '<div>' + esc(l) + ' <b>×' + btn[l] + '</b></div>'; }).join('')
+        : '<div>ще ніхто не натискав</div>') + '</div></div>';
     $('#kpis').innerHTML = cards.map(function(c){
       return '<div class="kpi"><div class="n">' + c[0] + (c[1] ? '<small>' + c[1] + '</small>' : '') + '</div><div class="c">' + c[2] + '</div></div>';
-    }).join('');
+    }).join('') + clicked;
   }
 
   function tagsFor(p){

@@ -308,6 +308,10 @@ async function person(req, env) {
   return json({ ok: true, token: target.token, merged: true });
 }
 
+// events of the author (or of a row folded into the author) do not count as the client's actions
+const NOT_OWNER = `COALESCE(r.owner, 0) = 0
+  AND COALESCE((SELECT o.owner FROM recipients o WHERE o.proposal_id = r.proposal_id AND o.token = r.alias_of), 0) = 0`;
+
 async function listProposals(env) {
   const { results } = await env.DB.prepare(
     `SELECT p.id, p.label, p.url, p.crm_company_id, p.created_ts, COALESCE(p.archived, 0) AS archived, p.pricing_slide, p.hosted, COALESCE(p.gate, 0) AS gate,
@@ -322,6 +326,13 @@ async function listProposals(env) {
             (SELECT COUNT(DISTINCT a.recipient) FROM alerts a WHERE a.proposal_id = p.id AND a.kind = 'pricing') AS pricing,
             (SELECT COUNT(DISTINCT a.recipient) FROM alerts a WHERE a.proposal_id = p.id AND a.kind = 'new_device') AS forwarded,
             (SELECT COUNT(*) FROM alerts a WHERE a.proposal_id = p.id AND a.kind LIKE 'cta:%') AS clicks,
+            (SELECT COUNT(DISTINCT COALESCE(r.alias_of, e.recipient)) FROM events e
+               LEFT JOIN recipients r ON r.proposal_id = e.proposal_id AND r.token = e.recipient
+              WHERE e.proposal_id = p.id AND e.type = 'cta' AND ${NOT_OWNER}) AS cta_people,
+            (SELECT GROUP_CONCAT(label || '|' || n, char(10)) FROM (
+               SELECT e.label, COUNT(*) AS n FROM events e
+                 LEFT JOIN recipients r ON r.proposal_id = e.proposal_id AND r.token = e.recipient
+                WHERE e.proposal_id = p.id AND e.type = 'cta' AND ${NOT_OWNER} GROUP BY e.label)) AS cta_labels,
             (SELECT MAX(ts) FROM alerts a WHERE a.proposal_id = p.id AND a.kind != 'first_open') AS last_intent
        FROM proposals p ORDER BY COALESCE(last_seen, p.created_ts) DESC`
   ).all();
