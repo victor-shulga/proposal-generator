@@ -207,7 +207,7 @@ input[type=file]{padding:8px;background:var(--soft)}
     <div class="head">
       <h1>Хто читає пропоузали</h1>
       <p class="howto"><b>Як читати.</b> Кожна людина отримує свій лінк, тому видно, хто саме відкрив, скільки читав і що перечитував.
-        «Повернувся» = новий візит після 6+ годин тиші. «Новий пристрій» = той самий лінк на іншому пристрої, найчастіше пересилання колезі.
+        «Повернувся» = новий візит після 6+ годин тиші. «Новий пристрій» = той самий лінк на іншому пристрої: телефон тієї ж людини або колега. На спільному лінку з поштою колега з'явиться окремим рядком, тож тут це майже завжди той самий читач.
         «Ціни» = слайд цін на екрані 10+ секунд. Час рахується лише коли слайд видно і вкладка активна.</p>
       <div class="sub" id="updated"></div>
     </div>
@@ -223,7 +223,7 @@ input[type=file]{padding:8px;background:var(--soft)}
               <input type="checkbox" id="show-arch" style="width:auto"> архів
             </label>
           </div>
-          <p class="note">Зверху ті, де щось відбувалось останнім. <b>Гаряче</b> = повернулись, переслали, читали ціни або натиснули кнопку за останні 48 годин.</p>
+          <p class="note">Зверху ті, де щось відбувалось останнім. <b>Гаряче</b> = повернулись, відкрили з нового пристрою, читали ціни або натиснули кнопку за останні 48 годин.</p>
           <div class="plist" id="plist"></div>
         </div>
       </div>
@@ -367,7 +367,7 @@ input[type=file]{padding:8px;background:var(--soft)}
       [sum('opened'), ' / ' + sum('recipients'), 'людей відкрили зі своїх лінків'],
       [sum('returned'), '', 'повернулись після паузи'],
       [sum('pricing'), '', 'читали ціни 10+ с'],
-      [sum('forwarded'), '', 'схоже, переслали колезі'],
+      [sum('forwarded'), '', 'відкрили з 2+ пристроїв'],
     ];
     $('#kpis').innerHTML = cards.map(function(c){
       return '<div class="kpi"><div class="n">' + c[0] + (c[1] ? '<small>' + c[1] + '</small>' : '') + '</div><div class="c">' + c[2] + '</div></div>';
@@ -381,7 +381,7 @@ input[type=file]{padding:8px;background:var(--soft)}
     if (p.clicks) t.push('<span class="tag win">кнопка ×' + p.clicks + '</span>');
     if (p.pricing) t.push('<span class="tag">ціни: ' + p.pricing + '</span>');
     if (p.returned) t.push('<span class="tag">повернулись: ' + p.returned + '</span>');
-    if (p.forwarded) t.push('<span class="tag">переслали: ' + p.forwarded + '</span>');
+    if (p.forwarded) t.push('<span class="tag">2+ пристроїв: ' + p.forwarded + '</span>');
     if (!p.sessions) t.push('<span class="tag cold">ще не відкривали</span>');
     return t.join('');
   }
@@ -404,7 +404,7 @@ input[type=file]{padding:8px;background:var(--soft)}
     var what = esc(a.label || a.proposal_id);
     if (a.kind === 'first_open') return who + ' вперше відкрив «' + what + '»';
     if (a.kind === 'reopen') return who + ' повернувся до «' + what + '»';
-    if (a.kind === 'new_device') return '«' + what + '» відкрили на новому пристрої з лінка ' + who + '. Схоже, переслали';
+    if (a.kind === 'new_device') return '«' + what + '» відкрили на новому пристрої з лінка ' + who + ': телефон тієї ж людини або колега';
     if (a.kind === 'pricing') return who + ' читав ціни в «' + what + '»';
     if (a.kind.indexOf('cta:') === 0) return who + ' натиснув «' + esc(a.kind.slice(4)) + '» у «' + what + '»';
     return who + ': ' + esc(a.kind);

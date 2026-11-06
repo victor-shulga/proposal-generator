@@ -134,7 +134,7 @@ async function beacon(req, env, ctx) {
       alerts.push(['reopen', `🔁 ${who} повернувся до «${title}» (востаннє ${ago(now - prev.last_ts)} тому)`]);
     }
     if (prev && prev.visitors > 0 && !knownVisitor) {
-      alerts.push(['new_device', `📨 «${title}» відкрили на новому пристрої з лінка ${who}${country ? `, ${country}` : ''}. Схоже, переслали колезі`]);
+      alerts.push(['new_device', `📨 «${title}» відкрили на новому пристрої з лінка ${who}${country ? `, ${country}` : ''}: телефон тієї ж людини або колега`]);
     }
   }
 
