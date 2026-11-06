@@ -20,6 +20,8 @@
   // Keep the recipient token for the whole visit, even if the page rewrites its URL.
   var r = q.get('r') || sessionStorage.getItem('pt_r') || '';
   try { sessionStorage.setItem('pt_r', r); } catch (e) {}
+  // One shared link with an email gate: stay silent until the visitor has a name (the gate reloads with ?r=).
+  if (!r && document.querySelector('meta[name="pt-gate"]')) return;
   function rid() { return Math.random().toString(36).slice(2, 10) + Date.now().toString(36); }
   var v = ls('pt_v'); if (!v) { v = rid(); ls('pt_v', v); }
   var s = rid();

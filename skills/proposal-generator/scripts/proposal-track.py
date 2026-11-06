@@ -56,6 +56,7 @@ def secs(ms):
 def cmd_add(a):
     res = call('POST', '/admin/proposals', {
         'id': a.id, 'label': a.label, 'url': a.url, 'crm_company_id': a.crm, 'recipients': a.to or [],
+        **({'gate': True} if a.gate else {}),
     })
     sep = '&' if '?' in a.url else '?'
     print(f'✓ {res["id"]} зареєстровано')
@@ -104,6 +105,7 @@ def main():
     sub = ap.add_subparsers(dest='cmd', required=True)
     s = sub.add_parser('add'); s.add_argument('id'); s.add_argument('--url', required=True)
     s.add_argument('--label'); s.add_argument('--to', action='append'); s.add_argument('--crm')
+    s.add_argument('--gate', action='store_true', help='one shared link; the page asks for a work email first')
     s.set_defaults(fn=cmd_add)
     s = sub.add_parser('report'); s.add_argument('id'); s.set_defaults(fn=cmd_report)
     s = sub.add_parser('list'); s.set_defaults(fn=cmd_list)

@@ -271,8 +271,9 @@ input[type=file]{padding:8px;background:var(--soft)}
     </div>
     <label>ID <small>латиниця, цифри, дефіс; лишається в коді сторінки</small></label>
     <input name="id" pattern="[a-z0-9][a-z0-9\-]*" placeholder="client-deal" required>
-    <label>Кому <small>одна людина на рядок, напр. «Jane Doe (CEO)»</small></label>
-    <textarea name="recipients" rows="3" placeholder="Jane Doe (CEO)&#10;John Roe (CFO)"></textarea>
+    <label>Кому <small>одна людина на рядок, пошта через кому: тоді форма пошти впізнає людину, а не створить новий рядок</small></label>
+    <textarea name="recipients" rows="3" placeholder="Jane Doe (CEO), jane@acme.com&#10;John Roe (CFO), john@acme.com"></textarea>
+    <label class="gate-l" style="display:flex;gap:8px;align-items:flex-start;margin-top:8px;font-weight:500"><input name="gate" type="checkbox" style="width:auto;margin-top:3px"> <span>Одне посилання для всіх: питати робочу пошту при відкритті <small>кожен, хто відкриє, з'явиться у звіті під своєю поштою, навіть якщо лінк переслали; «Кому» можна лишити порожнім</small></span></label>
     <label>ID компанії в Twenty <small>необов'язково; тоді з'явиться сигнал F12</small></label>
     <input name="crm" placeholder="uuid компанії">
     <div class="err" id="new-err"></div>
@@ -426,7 +427,8 @@ input[type=file]{padding:8px;background:var(--soft)}
     var r = state.report, p = r.proposal;
     var byToken = {};
     r.viewers.forEach(function(v){ byToken[v.token || ''] = v; });
-    var rows = r.recipients.map(function(x){ return { name: x.name, token: x.token, v: byToken[x.token] }; });
+    var rows = r.recipients.map(function(x){ return { name: x.name, email: x.email, owner: x.owner, token: x.token, v: byToken[x.token] }; })
+      .sort(function(a, b){ return a.owner - b.owner; });   // the author goes last
     if (byToken['']) rows.push({ name: 'Без персонального лінка', token: '', v: byToken[''] });
     r.viewers.forEach(function(v){ if (v.token && !r.recipients.some(function(x){ return x.token === v.token; })) rows.push({ name: 'Невідомий лінк (' + v.token + ')', token: v.token, v: v }); });
 
@@ -435,14 +437,16 @@ input[type=file]{padding:8px;background:var(--soft)}
         var v = x.v;
         var pricing = v && v.slides.filter(function(s){ return s.label === 'pricing'; }).reduce(function(a, s){ return a + s.ms; }, 0);
         var clicks = v ? v.ctas.map(function(c){ return esc(c.label) + (c.n > 1 ? ' ×' + c.n : ''); }).join(', ') : '';
-        return '<tr><td><div class="who">' + esc(x.name) + '</div>' + (v ? '<div class="sm">перший ' + when(v.first_ts) + (v.countries ? ' · ' + esc(v.countries) : '') + '</div>' : '<div class="sm">не відкривав</div>') + '</td>' +
+        var mail = x.email && x.email !== x.name ? '<div class="sm">' + esc(x.email) + '</div>' : '';
+        return '<tr' + (x.owner ? ' style="opacity:.55"' : '') + '><td><div class="who">' + esc(x.name) + (x.owner ? ' <span class="sm">· ви, без сповіщень</span>' : '') + '</div>' + mail + (v ? '<div class="sm">перший ' + when(v.first_ts) + (v.countries ? ' · ' + esc(v.countries) : '') + '</div>' : '<div class="sm">не відкривав</div>') + '</td>' +
           '<td class="num">' + (v ? v.sessions : '<span class="no">0</span>') + '</td>' +
           '<td class="num">' + (v ? v.devices : '—') + '</td>' +
           '<td class="num">' + (v ? secs(v.read_ms) : '—') + '</td>' +
           '<td class="num">' + (pricing ? '<span class="strong">' + secs(pricing) + '</span>' : '<span class="no">—</span>') + '</td>' +
           '<td>' + (clicks ? '<span class="yes">' + clicks + '</span>' : '<span class="no">—</span>') + '</td>' +
           '<td class="num">' + (v ? ago(v.last_ts) : '—') + '</td>' +
-          '<td>' + (x.token ? '<button class="btn btn-ghost btn-sm" type="button" data-copy="' + esc(linkFor(p, x.token)) + '">Лінк</button>' : '') + '</td></tr>';
+          '<td style="white-space:nowrap">' + (x.token ? '<button class="btn btn-ghost btn-sm" type="button" data-who="' + esc(x.token) + '" title="Вказати ім\'я і пошту або злити з людиною зі списку">Хто це?</button> ' +
+            '<button class="btn btn-ghost btn-sm" type="button" data-copy="' + esc(linkFor(p, x.token)) + '">Лінк</button>' : '') + '</td></tr>';
       }).join('') + '</tbody></table>';
 
     var people = rows.filter(function(x){ return x.v; });
@@ -474,6 +478,17 @@ input[type=file]{padding:8px;background:var(--soft)}
     });
     if ($('#snip')) $('#snip').addEventListener('click', function(){ snippet(p.id).then(function(s){ copy(s, 'Код скопійовано'); }); });
     $('#add-people').addEventListener('click', function(){ openDialog(p); });
+    // Name a row: "Ім'я, пошта". A name or email already in the list merges the two rows; "я" = the author.
+    $('#detail').querySelectorAll('[data-who]').forEach(function(b){ b.addEventListener('click', function(){
+      var cur = r.recipients.filter(function(x){ return x.token === b.dataset.who; })[0] || {};
+      var def = cur.email && cur.email !== cur.name ? cur.name + ', ' + cur.email : (cur.name || '');
+      var who = prompt('Хто це? «Ім\'я, пошта». Якщо ім\'я або пошта вже є в списку, рядки зіллються в одну людину. «я» = це ви: без сповіщень.', def);
+      if (who == null || !who.trim() || who.trim() === def) return;
+      api('/admin/person', { method: 'POST', body: JSON.stringify({ p: p.id, token: b.dataset.who, who: who.trim() }) }).then(function(res){
+        if (res.error) { toast('Не вийшло: ' + res.error); return; }
+        toast(res.merged ? 'Злито в одну людину' : 'Збережено'); openProposal(p.id);
+      });
+    }); });
     renderBars();
     if (window.__tips) window.__tips();
   }
@@ -584,6 +599,7 @@ input[type=file]{padding:8px;background:var(--soft)}
       recipients: form.recipients.value.split('\n').map(function(s){ return s.trim(); }).filter(Boolean),
     };
     if (hosting && form.pricing.value !== '') body.pricing_slide = parseInt(form.pricing.value, 10);
+    if (!editing) body.gate = form.gate.checked;   // editing an existing proposal keeps its gate
     var btn = form.querySelector('[type=submit]'); btn.disabled = true;
     $('#new-err').textContent = hosting ? 'Завантажую…' : '';
     var registered;

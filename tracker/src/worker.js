@@ -15,6 +15,8 @@
  *   POST /admin/archive          {id, archived: true|false}         (Bearer ADMIN_TOKEN)
  *   PUT  /admin/upload?p=<id>&path=<file>   upload one file of a hosted proposal (Bearer ADMIN_TOKEN, R2)
  *   GET  /p/<id>/[path]          hosted proposal; HTML gets the tracking snippet injected
+ *   POST /admin/person           {p, token, who} name a row: "Name, email", or "я" (Bearer ADMIN_TOKEN)
+ *   POST /identify               {p, email} -> recipient token, for proposals with one shared link (gate)
  *   GET  /                       dashboard (static, public/; data needs the token)
  *   GET  /health
  *
@@ -27,6 +29,7 @@
 const REOPEN_GAP_MS = 6 * 3600e3;   // a visit after 6h of silence counts as "came back"
 const PRICING_MIN_MS = 10e3;        // pricing slide must stay on screen 10s to count as read
 const MAX_BODY = 8192;
+const EMAIL_IN = /[^\s<>,;()@]+@[^\s<>,;()@]+\.[^\s<>,;()@]{2,}/;
 const MAX_FILE = 20 * 1024 * 1024;
 const TYPES = {
   html: 'text/html; charset=utf-8', htm: 'text/html; charset=utf-8', css: 'text/css; charset=utf-8',
@@ -42,6 +45,7 @@ export default {
       if (req.method === 'OPTIONS') return cors(new Response(null, { status: 204 }));
       if (url.pathname === '/health') return json({ ok: true });
       if (url.pathname === '/e' && req.method === 'POST') return cors(await beacon(req, env, ctx));
+      if (url.pathname === '/identify' && req.method === 'POST') return cors(await identify(req, env));
       if (url.pathname.startsWith('/p/') && req.method === 'GET') return serveHosted(url, env);
       if (url.pathname.startsWith('/admin/')) {
         if (!authed(req, env)) return json({ error: 'unauthorized' }, 401);
@@ -50,6 +54,7 @@ export default {
         if (url.pathname === '/admin/report' && req.method === 'GET') return report(env, url.searchParams.get('p'));
         if (url.pathname === '/admin/alerts' && req.method === 'GET') return listAlerts(env);
         if (url.pathname === '/admin/archive' && req.method === 'POST') return archive(req, env);
+        if (url.pathname === '/admin/person' && req.method === 'POST') return person(req, env);
         if (url.pathname === '/admin/upload' && req.method === 'PUT') return upload(req, env, url);
       }
       return json({ error: 'not found' }, 404);
@@ -80,9 +85,14 @@ async function beacon(req, env, ctx) {
   const ua = (req.headers.get('user-agent') || '').slice(0, 200);
   const events = Array.isArray(b.ev) ? b.ev.slice(0, 50) : [];
 
-  const recipient = r
+  let recipient = r
     ? await env.DB.prepare('SELECT * FROM recipients WHERE proposal_id = ? AND token = ?').bind(p, r).first()
     : null;
+  // a row folded into another person reports under that person
+  if (recipient && recipient.alias_of) {
+    recipient = await env.DB.prepare('SELECT * FROM recipients WHERE proposal_id = ? AND token = ?')
+      .bind(p, recipient.alias_of).first() || recipient;
+  }
 
   const stmts = [];
   const hits = [];   // things that may deserve an alert
@@ -111,6 +121,7 @@ async function beacon(req, env, ctx) {
   ).bind(p, r).first();
 
   await env.DB.batch(stmts);
+  if (recipient && recipient.owner) return new Response(null, { status: 204 });   // the author reading: no alerts
 
   const who = recipient ? recipient.name : (r ? `невідомий отримувач (${r})` : 'хтось без персонального лінка');
   const title = proposal.label || proposal.id;
@@ -214,35 +225,99 @@ async function addProposal(req, env) {
   if (!id || !/^[a-z0-9][a-z0-9-]*$/.test(id)) return json({ error: 'id: lowercase letters, digits, dashes' }, 400);
   const now = Date.now();
   await env.DB.prepare(
-    `INSERT INTO proposals (id, label, url, crm_company_id, created_ts, pricing_slide) VALUES (?,?,?,?,?,?)
+    `INSERT INTO proposals (id, label, url, crm_company_id, created_ts, pricing_slide, gate) VALUES (?,?,?,?,?,?,?)
      ON CONFLICT(id) DO UPDATE SET label = excluded.label, url = excluded.url, crm_company_id = excluded.crm_company_id,
-       pricing_slide = COALESCE(excluded.pricing_slide, proposals.pricing_slide)`
+       pricing_slide = COALESCE(excluded.pricing_slide, proposals.pricing_slide),
+       gate = COALESCE(excluded.gate, proposals.gate)`
   ).bind(id, clean(b.label, 120), clean(b.url, 300), clean(b.crm_company_id, 64), now,
-         Number.isInteger(b.pricing_slide) ? b.pricing_slide : null).run();
+         Number.isInteger(b.pricing_slide) ? b.pricing_slide : null,
+         typeof b.gate === 'boolean' ? (b.gate ? 1 : 0) : null).run();
 
   const out = [];
-  for (const name of (Array.isArray(b.recipients) ? b.recipients : []).slice(0, 50)) {
-    const n = clean(name, 80);
+  for (const line of (Array.isArray(b.recipients) ? b.recipients : []).slice(0, 50)) {
+    // "Jane Doe (CEO), jane@acme.com": the email lets the gate form find this person later
+    const { name: n, email } = parseWho(line);
     if (!n) continue;
-    let row = await env.DB.prepare('SELECT token FROM recipients WHERE proposal_id = ? AND name = ?').bind(id, n).first();
+    // a gate visitor already saved under this email becomes this person instead of a second row
+    let row = await env.DB.prepare(
+      'SELECT token FROM recipients WHERE proposal_id = ? AND alias_of IS NULL AND (name = ? OR (? IS NOT NULL AND (email = ? OR name = ?)))'
+    ).bind(id, n, email, email, email).first();
     if (!row) {
       row = { token: token(8) };
-      await env.DB.prepare('INSERT INTO recipients (proposal_id, token, name, created_ts) VALUES (?,?,?,?)')
-        .bind(id, row.token, n, now).run();
+      await env.DB.prepare('INSERT INTO recipients (proposal_id, token, name, email, created_ts) VALUES (?,?,?,?,?)')
+        .bind(id, row.token, n, email, now).run();
+    } else if (email) {
+      await env.DB.prepare('UPDATE recipients SET name = ?, email = ? WHERE proposal_id = ? AND token = ?')
+        .bind(n, email, id, row.token).run();
     }
     out.push({ name: n, token: row.token });
   }
   return json({ ok: true, id, recipients: out });
 }
 
+// "Jane Doe (CEO), jane@acme.com" -> {name, email}; a line with only an email names the person by it.
+function parseWho(line) {
+  const raw = clean(line, 200);
+  if (!raw) return { name: null, email: null };
+  const m = raw.match(EMAIL_IN);
+  const email = m ? m[0].toLowerCase() : null;
+  const name = (m ? raw.replace(m[0], ' ').replace(/[<>,;]|\(\s*\)/g, ' ').replace(/\s+/g, ' ').trim() : raw).slice(0, 80) || email;
+  return { name, email };
+}
+
+// Name a row from the dashboard. If the name or email is already another person on this proposal,
+// the row folds into that person (alias_of): the old link keeps working and reports under them.
+// "я" marks the author: no alerts, and the gate stops asking that email on every proposal.
+async function person(req, env) {
+  const b = await req.json();
+  const p = clean(b.p, 64), tok = clean(b.token, 32);
+  const row = p && tok && await env.DB.prepare('SELECT * FROM recipients WHERE proposal_id = ? AND token = ?').bind(p, tok).first();
+  if (!row) return json({ error: 'unknown person' }, 404);
+  const raw = clean(b.who, 200) || '';
+  const ownEmail = row.email || ((row.name.match(EMAIL_IN) || [])[0] || '').toLowerCase() || null;
+
+  let target = null, name = null, email = null;
+  if (/^(я|me)$/i.test(raw)) {
+    if (ownEmail) await env.DB.prepare('INSERT OR IGNORE INTO owner_emails (email) VALUES (?)').bind(ownEmail).run();
+    target = await env.DB.prepare(
+      'SELECT * FROM recipients WHERE proposal_id = ? AND owner = 1 AND alias_of IS NULL AND token != ?').bind(p, tok).first();
+    if (!target) {
+      await env.DB.prepare("UPDATE recipients SET owner = 1, name = 'Я (автор)', email = COALESCE(email, ?) WHERE proposal_id = ? AND token = ?")
+        .bind(ownEmail, p, tok).run();
+      return json({ ok: true, token: tok });
+    }
+  } else {
+    ({ name, email } = parseWho(raw));
+    if (!name) return json({ error: 'who: "Name, email" or "я"' }, 400);
+    target = await env.DB.prepare(
+      `SELECT * FROM recipients WHERE proposal_id = ? AND token != ? AND alias_of IS NULL
+         AND (name = ? OR (? IS NOT NULL AND (email = ? OR name = ?)))`).bind(p, tok, name, email, email, email).first();
+    if (!target) {
+      await env.DB.prepare('UPDATE recipients SET name = ?, email = COALESCE(?, email) WHERE proposal_id = ? AND token = ?')
+        .bind(name, email || ownEmail, p, tok).run();
+      return json({ ok: true, token: tok });
+    }
+  }
+  // fold this row (and anything already folded into it) into the target person
+  const keepName = !name || name === email ? target.name : name;
+  await env.DB.batch([
+    env.DB.prepare('UPDATE recipients SET alias_of = ? WHERE proposal_id = ? AND (token = ? OR alias_of = ?)').bind(target.token, p, tok, tok),
+    env.DB.prepare('UPDATE recipients SET name = ?, email = COALESCE(email, ?, ?) WHERE proposal_id = ? AND token = ?')
+      .bind(keepName, email, ownEmail, p, target.token),
+  ]);
+  return json({ ok: true, token: target.token, merged: true });
+}
+
 async function listProposals(env) {
   const { results } = await env.DB.prepare(
-    `SELECT p.id, p.label, p.url, p.crm_company_id, p.created_ts, COALESCE(p.archived, 0) AS archived, p.pricing_slide, p.hosted,
+    `SELECT p.id, p.label, p.url, p.crm_company_id, p.created_ts, COALESCE(p.archived, 0) AS archived, p.pricing_slide, p.hosted, COALESCE(p.gate, 0) AS gate,
             (SELECT MAX(ts) FROM events e WHERE e.proposal_id = p.id) AS last_seen,
             (SELECT COUNT(DISTINCT session) FROM events e WHERE e.proposal_id = p.id) AS sessions,
-            (SELECT COUNT(*) FROM recipients r WHERE r.proposal_id = p.id) AS recipients,
-            (SELECT COUNT(DISTINCT e.recipient) FROM events e
-               WHERE e.proposal_id = p.id AND e.recipient IN (SELECT token FROM recipients r WHERE r.proposal_id = p.id)) AS opened,
+            (SELECT COUNT(*) FROM recipients r WHERE r.proposal_id = p.id AND r.alias_of IS NULL AND COALESCE(r.owner, 0) = 0) AS recipients,
+            (SELECT COUNT(DISTINCT COALESCE(r.alias_of, r.token)) FROM events e
+               JOIN recipients r ON r.proposal_id = e.proposal_id AND r.token = e.recipient
+              WHERE e.proposal_id = p.id AND COALESCE(r.owner, 0) = 0
+                AND COALESCE((SELECT o.owner FROM recipients o WHERE o.proposal_id = r.proposal_id AND o.token = r.alias_of), 0) = 0) AS opened,
             (SELECT COUNT(DISTINCT a.recipient) FROM alerts a WHERE a.proposal_id = p.id AND a.kind = 'reopen') AS returned,
             (SELECT COUNT(DISTINCT a.recipient) FROM alerts a WHERE a.proposal_id = p.id AND a.kind = 'pricing') AS pricing,
             (SELECT COUNT(DISTINCT a.recipient) FROM alerts a WHERE a.proposal_id = p.id AND a.kind = 'new_device') AS forwarded,
@@ -276,21 +351,25 @@ async function report(env, p) {
   if (!p) return json({ error: 'p required' }, 400);
   const proposal = await env.DB.prepare('SELECT * FROM proposals WHERE id = ?').bind(p).first();
   if (!proposal) return json({ error: 'unknown proposal' }, 404);
-  const { results: recips } = await env.DB.prepare('SELECT token, name FROM recipients WHERE proposal_id = ?').bind(p).all();
+  const { results: recips } = await env.DB.prepare(
+    'SELECT token, name, email, COALESCE(owner, 0) AS owner FROM recipients WHERE proposal_id = ? AND alias_of IS NULL').bind(p).all();
+  // events of a folded row count for the person it was folded into
+  const E = `(SELECT COALESCE(r.alias_of, e.recipient) AS recipient, e.session, e.visitor, e.ts, e.ms, e.type, e.slide, e.label, e.country FROM events e
+               LEFT JOIN recipients r ON r.proposal_id = e.proposal_id AND r.token = e.recipient WHERE e.proposal_id = ?)`;
   const { results: people } = await env.DB.prepare(
     `SELECT recipient, COUNT(DISTINCT session) AS sessions, COUNT(DISTINCT visitor) AS devices,
             MIN(ts) AS first_ts, MAX(ts) AS last_ts,
             SUM(CASE WHEN type = 'slide' THEN ms ELSE 0 END) AS read_ms,
             GROUP_CONCAT(DISTINCT country) AS countries
-       FROM events WHERE proposal_id = ? GROUP BY recipient`
+       FROM ${E} GROUP BY recipient`
   ).bind(p).all();
   const { results: slides } = await env.DB.prepare(
-    `SELECT recipient, slide, label, SUM(ms) AS ms FROM events
-      WHERE proposal_id = ? AND type = 'slide' GROUP BY recipient, slide, label ORDER BY recipient, slide`
+    `SELECT recipient, slide, label, SUM(ms) AS ms FROM ${E}
+      WHERE type = 'slide' GROUP BY recipient, slide, label ORDER BY recipient, slide`
   ).bind(p).all();
   const { results: ctas } = await env.DB.prepare(
-    `SELECT recipient, label, COUNT(*) AS n, MAX(ts) AS last_ts FROM events
-      WHERE proposal_id = ? AND type = 'cta' GROUP BY recipient, label`
+    `SELECT recipient, label, COUNT(*) AS n, MAX(ts) AS last_ts FROM ${E}
+      WHERE type = 'cta' GROUP BY recipient, label`
   ).bind(p).all();
 
   const names = Object.fromEntries(recips.map(x => [x.token, x.name]));
@@ -304,6 +383,68 @@ async function report(env, p) {
   const silent = recips.filter(x => !people.some(y => y.recipient === x.token)).map(x => x.name);
   return json({ proposal, recipients: recips, viewers: rows, not_opened: silent });
 }
+
+/* ── one shared link: ask for a work email before the proposal opens ─────── */
+
+// The sender cannot send a personal link per person, so the page asks once for a work email
+// and that email becomes the recipient. Forwarded copies get their own name the same way.
+async function identify(req, env) {
+  if (Number(req.headers.get('content-length') || 0) > MAX_BODY) return json({ error: 'too large' }, 413);
+  let b;
+  try { b = JSON.parse(await req.text()); } catch (_) { return json({ error: 'bad json' }, 400); }
+  const p = clean(b.p, 64);
+  const email = (clean(b.email, 120) || '').toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) return json({ error: 'email' }, 400);
+  const proposal = p && await env.DB.prepare(
+    'SELECT id FROM proposals WHERE id = ? AND COALESCE(gate, 0) = 1 AND COALESCE(archived, 0) = 0').bind(p).first();
+  if (!proposal) return json({ error: 'not found' }, 404);
+  // a person added by name with their email gets their own row, not a new one under the email
+  if (await env.DB.prepare('SELECT 1 FROM owner_emails WHERE email = ?').bind(email).first()) return json({ owner: true });
+  let row = await env.DB.prepare(
+    'SELECT COALESCE(alias_of, token) AS token FROM recipients WHERE proposal_id = ? AND (email = ? OR name = ?) ORDER BY alias_of IS NOT NULL').bind(p, email, email).first();
+  if (!row) {
+    const n = await env.DB.prepare('SELECT COUNT(*) AS n FROM recipients WHERE proposal_id = ?').bind(p).first();
+    if (n.n >= 300) return json({ error: 'limit' }, 429);   // a public endpoint: cap how many names one link can mint
+    row = { token: token(8) };
+    await env.DB.prepare('INSERT INTO recipients (proposal_id, token, name, email, created_ts) VALUES (?,?,?,?,?)')
+      .bind(p, row.token, email, email, Date.now()).run();
+  }
+  return json({ r: row.token });
+}
+
+// Runs in <head> of a gated proposal: a known visitor goes straight in with their token,
+// a new one sees the page blurred under a one-field form. The owner (?pt=off) is never asked.
+const GATE_CSS = 'html.pt-locked body>*:not(#pt-gate){filter:blur(16px);pointer-events:none;user-select:none}' +
+  '#pt-gate{position:fixed;inset:0;z-index:2147483647;display:flex;align-items:center;justify-content:center;background:rgba(255,255,255,.55);font-family:Inter,system-ui,-apple-system,sans-serif}' +
+  '#pt-gate form{background:#fff;border:1px solid #E8E6E1;border-radius:16px;padding:28px;width:min(420px,calc(100vw - 32px));box-shadow:0 20px 60px rgba(0,0,0,.12);display:flex;flex-direction:column;gap:10px}' +
+  '#pt-gate b{font-size:20px;line-height:1.25;color:#161513}#pt-gate p{margin:0;font-size:14px;line-height:1.45;color:#6C6A64}' +
+  '#pt-gate input{font-size:16px;padding:12px;border:1px solid #E8E6E1;border-radius:10px}' +
+  '#pt-gate button{font-size:16px;font-weight:700;padding:12px;border:0;border-radius:10px;background:#161513;color:#fff;cursor:pointer}' +
+  '#pt-gate small{color:#C24235;min-height:16px;font-size:13px}';
+const GATE_JS = `(function(){
+var q=new URLSearchParams(location.search),id=(document.querySelector('meta[name="pt-id"]')||{}).content,k='pt_r_'+id;
+function ls(a,b){try{if(b===undefined)return localStorage.getItem(a);localStorage.setItem(a,b)}catch(e){return null}}
+if(!id||q.get('pt')==='off'||ls('pt_owner')==='1')return;
+function go(r){q.set('r',r);location.replace(location.pathname+'?'+q.toString()+location.hash)}
+var r=q.get('r');if(r){ls(k,r);return}
+var saved=ls(k);if(saved){go(saved);return}
+document.documentElement.classList.add('pt-locked');
+var uk=(document.documentElement.lang||'').indexOf('uk')===0;
+var T=uk?{h:'Вкажіть робочу пошту, щоб відкрити',p:'Пошта потрібна один раз, щоб автор знав, кому відповідати на запитання.',b:'Відкрити',e:'Перевірте пошту і спробуйте ще раз'}
+:{h:'Enter your work email to open',p:'Asked once, so the author knows whom to answer.',b:'Open',e:'Check the email and try again'};
+document.addEventListener('DOMContentLoaded',function(){
+var d=document.createElement('div');d.id='pt-gate';
+d.innerHTML='<form novalidate><b></b><p></p><input type="email" required autocomplete="email" placeholder="name@company.com"><button type="submit"></button><small></small></form>';
+d.querySelector('b').textContent=T.h;d.querySelector('p').textContent=T.p;d.querySelector('button').textContent=T.b;
+document.body.appendChild(d);
+var f=d.querySelector('form'),i=f.querySelector('input'),m=f.querySelector('small');i.focus();
+i.addEventListener('keydown',function(e){e.stopPropagation()});
+f.addEventListener('submit',function(ev){ev.preventDefault();m.textContent='';
+fetch('/identify',{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify({p:id,email:i.value})})
+.then(function(x){return x.json()}).then(function(j){if(j.owner){ls('pt_owner','1');location.reload();return}if(!j.r){m.textContent=T.e;return}ls(k,j.r);go(j.r)})
+.catch(function(){m.textContent=T.e})});
+});
+})();`;
 
 /* ── hosted proposals (R2) ───────────────────────────────────────────────── */
 
@@ -344,11 +485,12 @@ async function serveHosted(url, env) {
   });
   if (!headers.get('Content-Type').startsWith('text/html')) return new Response(obj.body, { headers });
 
-  const proposal = await env.DB.prepare('SELECT pricing_slide FROM proposals WHERE id = ?').bind(id).first();
+  const proposal = await env.DB.prepare('SELECT pricing_slide, gate FROM proposals WHERE id = ?').bind(id).first();
   const snippet = await (await env.ASSETS.fetch(new Request(`${url.origin}/t.js`))).text();
   const metas = `<meta name="pt-endpoint" content="${url.origin}"><meta name="pt-id" content="${id}">` +
     (Number.isInteger(proposal?.pricing_slide) ? `<meta name="pt-pricing" content="${proposal.pricing_slide}">` : '') +
-    '<meta name="robots" content="noindex,nofollow">';
+    '<meta name="robots" content="noindex,nofollow">' +
+    (proposal?.gate ? `<meta name="pt-gate" content="1"><style>${GATE_CSS}</style><script>${GATE_JS}</script>` : '');
   const res = new Response(obj.body, { headers });
   return new HTMLRewriter()
     .on('head', { element(el) { el.append(metas, { html: true }); } })
