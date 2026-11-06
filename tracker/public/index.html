@@ -11,11 +11,12 @@
 <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700;800&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
 <style>
 :root{
+  /* interface tokens from victorshulga-design-system (--ui-*): grey page, white cards */
   --canvas:#ECEAE4; --card:#F7F5F1; --soft:#F4F2EE; --line:#D9D5CC; --line-soft:#E8E5DE;
   --ink:#141413; --body:#3D3D3A; --muted:#5E5C56; --faint:#8A8780;
   --coral:#E85A4F; --coral-deep:#C24235; --coral-soft:#FBEAE8;
   --forest:#2D5A4A; --forest-soft:#E8F0EC; --dark:#161513;
-  --bar:#B9B4AA;
+  --bar:#B9B4AA; --on-dark:#FAF9F5; --on-dark-soft:#A39F97;
   --display:'Inter Tight',Inter,system-ui,sans-serif; --text:Inter,system-ui,sans-serif; --mono:'JetBrains Mono',ui-monospace,monospace;
   --r-sm:6px; --r-md:10px; --r-lg:16px;
 }
@@ -52,8 +53,8 @@ button{font:inherit}
 .kpis{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:14px;margin:26px 0}
 .kpi{border:1px solid var(--line);border-radius:var(--r-lg);padding:18px 20px;background:#fff;box-shadow:0 1px 2px rgba(22,21,19,.06)}
 .kpi-dark{background:var(--dark);border-color:var(--dark)}
-.kpi.kpi-dark .n{color:#fff}.kpi.kpi-dark .c{color:#D8D5CE}
-.kpi .btns{margin-top:10px;font-size:12px;line-height:1.4;color:#E9E7E2;display:flex;flex-direction:column;gap:4px}
+.kpi.kpi-dark .n{color:#fff}.kpi.kpi-dark .c{color:var(--on-dark-soft)}
+.kpi .btns{margin-top:10px;font-size:12px;line-height:1.4;color:var(--on-dark);display:flex;flex-direction:column;gap:4px}
 .kpi .btns b{color:var(--coral)}
 .kpi .n{font-family:var(--display);font-weight:800;font-size:34px;color:var(--ink);letter-spacing:-.03em;line-height:1}
 .kpi .n small{font-size:18px;color:var(--faint);font-weight:700}
