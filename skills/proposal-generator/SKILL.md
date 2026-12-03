@@ -104,7 +104,7 @@ FAQ/objections → How we start.**
 - **No ROI-projection slide** (correlates with −27% close). Use operational outcomes only.
 - **Tracking hooks:** the Pricing / Investment slide carries `data-track="pricing"`; every CTA and the
   `.doc-btn` carry `data-track="<label>"`. Cheap to add even if the deal is never tracked (Step 6c).
-- Per [[feedback_white_background]] the white-BG rule is LinkedIn-only; dark brand sections
+- The white-background rule is for LinkedIn creatives only; dark brand sections
   are fine in proposals.
 
 ## Step 6 — Verify, then host
