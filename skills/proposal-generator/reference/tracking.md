@@ -87,17 +87,27 @@ re-read is the objection to answer.
 
 ## Setting up the Worker (once)
 
+Needs Claude Code (or a terminal), Node 18+, a free Cloudflare account. R2 (file storage for the upload path) asks
+for a card in Cloudflare once, the free tier (10 GB) covers proposals. The secrets are typed by the user, never by you.
+
 ```bash
-cd tracker
+git clone https://github.com/victor-shulga/proposal-generator.git
+cd proposal-generator/tracker
 cp wrangler.example.jsonc wrangler.jsonc          # wrangler.jsonc is gitignored
+npx wrangler login
 npx wrangler d1 create proposal-track             # put the id into wrangler.jsonc
 npx wrangler d1 execute proposal-track --remote --file=schema.sql
-npx wrangler secret put ADMIN_TOKEN               # same value as ~/.config/proposal-tracker/admin_token
-npx wrangler secret put TELEGRAM_BOT_TOKEN        # optional
-npx wrangler secret put TELEGRAM_CHAT_ID          # optional
+npx wrangler r2 bucket create proposal-files      # for «Завантажити файл» in the dashboard
+npx wrangler secret put ADMIN_TOKEN               # any long random string = the dashboard password
+npx wrangler secret put TELEGRAM_BOT_TOKEN        # optional: bot from @BotFather
+npx wrangler secret put TELEGRAM_CHAT_ID          # optional: your chat id
 npx wrangler secret put TWENTY_KEY                # optional, with TWENTY_URL in vars
 ./deploy.sh                                      # copies scripts/track.js to public/t.js, then wrangler deploy
 ```
+
+The dashboard is the Worker root: `https://proposal-track.<account>.workers.dev/`. It asks for `ADMIN_TOKEN` once.
+Tell the user to bookmark it. First check: «+ Новий пропоузал» → upload any `.html` → open your own link with
+`?pt=off`, then a recipient link in a private window: the open shows in the feed within seconds.
 
 Local UI check without the live token: `.dev.vars` with `ADMIN_TOKEN=<test value>`, `npx wrangler d1 execute <db> --local --file=schema.sql`,
 `npx wrangler dev`, seed with POSTs to `/admin/proposals` and `/e`. Archive instead of delete: `POST /admin/archive {id}`.
