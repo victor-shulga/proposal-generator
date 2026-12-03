@@ -8,7 +8,7 @@ add it to the call deck too when the deck is left behind after the call.
 
 | Piece | Where | What it does |
 |---|---|---|
-| Worker + D1 | `tracker/` in the plugin repo | stores beacons, decides alerts, pings Telegram, optionally raises a CRM signal |
+| Worker + D1 | `tracker/` in github.com/victor-shulga/proposal-generator | stores beacons, decides alerts, pings Telegram, optionally raises a CRM signal |
 | `scripts/track.js` | pasted inline into the proposal | open, seconds per slide, button clicks; no cookies, no third-party script |
 | `scripts/proposal-track.py` | CLI | register a proposal, print per-recipient links, print the snippet, read the report |
 | Dashboard | `tracker/public/index.html`, served at the Worker root `/` | the same as the CLI with a UI: proposals, who read what, seconds per slide, event feed, new proposal form with links and snippet, archive. Asks for `ADMIN_TOKEN` once, keeps it in that browser |

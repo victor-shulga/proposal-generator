@@ -169,7 +169,7 @@ which variants, and the ICP-swap axis chosen.
 ## Reference files
 - `reference/deck-engine.md` — **the canonical deck engine**: single-file HTML, in-file `@media print`, headless-Chrome PDF, the verification gates, and the legacy engines not to start from
 - `scripts/verify-deck.sh` — the deterministic render check used in Step 6a
-- `reference/tracking.md` + `scripts/proposal-track.py` + `scripts/track.js` — who opened, re-read, forwarded, read pricing (Step 6c); the Worker lives in `tracker/` of the plugin repo
+- `reference/tracking.md` + `scripts/proposal-track.py` + `scripts/track.js` — who opened, re-read, forwarded, read pricing (Step 6c); the Worker lives in `tracker/` of github.com/victor-shulga/proposal-generator (setup clones it)
 - `reference/call-deck-framework.md` — Viktor's high-ticket proposal framework, slide-by-slide + principles
 - `reference/send-proposal-structure.md` — the self-contained send-document anatomy
 - `reference/critique-checklist.md` — the quote-vs-proposal critique used to roast existing proposals
