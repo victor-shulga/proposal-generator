@@ -1,16 +1,17 @@
 ---
 name: proposal-generator
 description: >
-  Generates two client-ready sales proposals as single-file HTML — built on the client's
-  own brand/design system — and deploys them to Netlify. Variant A = CALL DECK (the client
-  presents it on a call: a scroll-snap slide deck following Viktor Shulga's high-ticket
-  proposal framework). Variant B = SEND PROPOSAL (a self-contained document that sells
-  without a human). Optionally first CRITIQUES the client's existing quotes/proposals
-  (quote-vs-proposal reframe). Reusable across ALL of Viktor's clients. Trigger when Viktor says: "зроби пропоузал для [client]",
-  "proposal for [client]", "пропоузал-генератор", "два варіанти пропоузала (дзвінок / надсилання)",
-  "просмаж пропоузали / quotes", "build a proposal", or pastes a client's existing quotes
-  and asks to turn them into proposals. NOT for the design system itself (that is the
-  separate design-system-generator) and NOT for cold-email/LinkedIn sequences.
+  Generates two client-ready sales proposals as single-file HTML on the client's own brand
+  and hosts them in its own proposal tracker (Cloudflare Worker + D1 + dashboard): one link
+  per recipient, who opened, minutes per slide, pricing reads, forwards, clicks, Telegram
+  alerts. Variant A = CALL DECK (a slide deck presented on a call, Viktor Shulga's high-ticket
+  proposal framework). Variant B = SEND PROPOSAL (a document that sells without a human).
+  Optionally first CRITIQUES existing quotes/proposals (quote-vs-proposal reframe). Use when
+  someone says "зроби пропоузал для [client]", "proposal for [client]", "два варіанти
+  пропоузала", "просмаж пропоузали / quotes", "build a proposal", "налаштуй трекер
+  пропозицій", "хто відкрив пропозицію", "proposal tracking", or pastes existing quotes to
+  turn into proposals. NOT for the design system itself (design-system-generator) and NOT
+  for cold-email/LinkedIn sequences.
 ---
 
 # Proposal Generator
@@ -102,11 +103,11 @@ FAQ/objections → How we start.**
   line-by-line costing in-browser. (PDF, not Excel — opens without download.)
 - **No ROI-projection slide** (correlates with −27% close). Use operational outcomes only.
 - **Tracking hooks:** the Pricing / Investment slide carries `data-track="pricing"`; every CTA and the
-  `.doc-btn` carry `data-track="<label>"`. Cheap to add even if the deal is never tracked (Step 6d).
+  `.doc-btn` carry `data-track="<label>"`. Cheap to add even if the deal is never tracked (Step 6c).
 - Per [[feedback_white_background]] the white-BG rule is LinkedIn-only; dark brand sections
   are fine in proposals.
 
-## Step 6 — Verify, then deploy
+## Step 6 — Verify, then host
 
 ### 6a · Verify the render — deterministically, not by eye
 
@@ -139,35 +140,13 @@ next free 460X/461X port (check existing — many are taken), `preview_start` �
   "file:///abs/path/<client>-proposals/send-proposal.html"
 ```
 
-### 6c · Deploy to Netlify
+### 6c · Host and track (default for every proposal)
 
-`netlify-cli` walks UP the directory tree and reuses a parent `.netlify/state.json` — from a
-new subfolder it will silently deploy your content over a DIFFERENT live client site. So
-**`--site <UUID>` on every single deploy**, and `--site` takes the ID, never the name
-(see [[reference_netlify_parent_link_trap]], [[reference_npm_cache_root_owned]],
-[[feedback_share_via_netlify]]).
-
-```bash
-export npm_config_cache="$HOME/.npm-claude"
-
-# first time only — create the site, then pin its UUID so re-deploys are safe
-npx --yes netlify-cli sites:create --name <client>-proposals   # copy the "Project ID" UUID
-mkdir -p <client>-proposals/.netlify
-printf '{"siteId":"%s"}\n' "$SITE_ID" > <client>-proposals/.netlify/state.json
-
-# every deploy, first one included
-npx --yes netlify-cli deploy --prod --dir <client>-proposals --site "$SITE_ID"
-```
-
-Confirm the deploy log's Production URL is `<client>-proposals.netlify.app` and not some
-other client's site. If it is not, you just clobbered them — redeploy the victim's real
-source folder to its own siteId immediately.
-
-### 6d · Turn on tracking (send proposal; default on)
-
-Full guide: `reference/tracking.md`. Fastest: upload the send-proposal `.html` in the tracker dashboard
-(«+ Новий пропоузал» → «Завантажити файл»); it hosts the file, injects tracking and gives the links, so Step 6c
-is optional. Self-hosted version, after the deploy URL exists:
+Full guide: `reference/tracking.md` (first time: it sets up the tracker Worker and its dashboard in the
+user's Cloudflare account). Default: upload the proposal `.html` (plus `assets/` if any) in the tracker
+dashboard («+ Новий пропоузал» → «Завантажити файл»). The Worker hosts it at `/p/<id>/`, injects tracking
+and gives one link per person; no other hosting is needed. If the proposal already lives on another host
+the user owns, register it instead:
 
 ```bash
 scripts/proposal-track.py add <client>-<deal> --url <live send-proposal URL> \
@@ -182,7 +161,7 @@ follow-up: the slide they re-read is the objection to answer.
 
 ## Step 7 — Memory
 
-Record the proposal build under the client's project memory: file path, port, Netlify URL,
+Record the proposal build under the client's project memory: file path, port, tracker id and links,
 which variants, and the ICP-swap axis chosen.
 
 ---
@@ -190,7 +169,7 @@ which variants, and the ICP-swap axis chosen.
 ## Reference files
 - `reference/deck-engine.md` — **the canonical deck engine**: single-file HTML, in-file `@media print`, headless-Chrome PDF, the verification gates, and the legacy engines not to start from
 - `scripts/verify-deck.sh` — the deterministic render check used in Step 6a
-- `reference/tracking.md` + `scripts/proposal-track.py` + `scripts/track.js` — who opened, re-read, forwarded, read pricing (Step 6d); the Worker lives in `tracker/` of the plugin repo
+- `reference/tracking.md` + `scripts/proposal-track.py` + `scripts/track.js` — who opened, re-read, forwarded, read pricing (Step 6c); the Worker lives in `tracker/` of the plugin repo
 - `reference/call-deck-framework.md` — Viktor's high-ticket proposal framework, slide-by-slide + principles
 - `reference/send-proposal-structure.md` — the self-contained send-document anatomy
 - `reference/critique-checklist.md` — the quote-vs-proposal critique used to roast existing proposals
