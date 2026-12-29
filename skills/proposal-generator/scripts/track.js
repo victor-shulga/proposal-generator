@@ -47,6 +47,7 @@
     var h = el.querySelector('h1,h2,h3');
     return h ? h.textContent.replace(/\s+/g, ' ').trim().slice(0, 60) : null;
   }
+  queue[0].n = slides.length;
   var shown = {}, since = {}, acc = {};
   function now() { return Date.now(); }
   function stop(i) { if (since[i]) { acc[i] = (acc[i] || 0) + now() - since[i]; since[i] = 0; } }

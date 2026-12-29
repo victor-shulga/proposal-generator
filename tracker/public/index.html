@@ -277,7 +277,7 @@ input[type=file]{padding:8px;background:var(--soft)}
     </div>
     <label>ID <small>латиниця, цифри, дефіс; лишається в коді сторінки</small></label>
     <input name="id" pattern="[a-z0-9][a-z0-9\-]*" placeholder="client-deal" required>
-    <label>Кому <small>одна людина на рядок, пошта через кому: тоді форма пошти впізнає людину, а не створить новий рядок</small></label>
+    <label>Кому <small>першою та, кому надсилаєте лінк; одна людина на рядок, пошта через кому: тоді форма пошти впізнає людину, а не створить новий рядок</small></label>
     <textarea name="recipients" rows="3" placeholder="Jane Doe (CEO), jane@acme.com&#10;John Roe (CFO), john@acme.com"></textarea>
     <label class="gate-l" style="display:flex;gap:8px;align-items:flex-start;margin-top:8px;font-weight:500"><input name="gate" type="checkbox" style="width:auto;margin-top:3px"> <span>Питати робочу пошту при відкритті <small>кожен, хто відкриє, з'явиться у звіті під своєю поштою, навіть якщо лінк переслали; «Кому» можна лишити порожнім</small></span></label>
     <label>ID компанії в Twenty <small>необов'язково; тоді з'явиться сигнал F12</small></label>
@@ -414,13 +414,13 @@ input[type=file]{padding:8px;background:var(--soft)}
 
   var ICON = { first_open:'👀', reopen:'🔁', new_device:'📨', pricing:'💰' };
   function alertText(a){
-    var who = '<b>' + esc(a.name || (a.recipient ? 'невідомий лінк' : 'без персонального лінка')) + '</b>';
+    var who = '<b>' + esc(a.name || (a.recipient ? 'невідомий лінк' : 'Хтось')) + '</b>';
     var what = esc(a.label || a.proposal_id);
-    if (a.kind === 'first_open') return who + ' вперше відкрив «' + what + '»';
-    if (a.kind === 'reopen') return who + ' повернувся до «' + what + '»';
-    if (a.kind === 'new_device') return '«' + what + '» відкрили на новому пристрої з лінка ' + who + ': телефон тієї ж людини або колега';
-    if (a.kind === 'pricing') return who + ' читав ціни в «' + what + '»';
-    if (a.kind.indexOf('cta:') === 0) return who + ' натиснув «' + esc(a.kind.slice(4)) + '» у «' + what + '»';
+    if (a.kind === 'first_open') return who + ' читає «' + what + '»';
+    if (a.kind === 'reopen') return who + ' знову читає «' + what + '»';
+    if (a.kind === 'new_device') return '«' + what + '» читають на новому пристрої: ' + who;
+    if (a.kind === 'pricing') return who + ' читає ціни в «' + what + '»';
+    if (a.kind.indexOf('cta:') === 0) return who + ': натиснуто «' + esc(a.kind.slice(4)) + '» у «' + what + '»';
     return who + ': ' + esc(a.kind);
   }
   function renderFeed(){
@@ -443,7 +443,7 @@ input[type=file]{padding:8px;background:var(--soft)}
     r.viewers.forEach(function(v){ byToken[v.token || ''] = v; });
     var rows = r.recipients.map(function(x){ return { name: x.name, email: x.email, owner: x.owner, token: x.token, v: byToken[x.token] }; })
       .sort(function(a, b){ return a.owner - b.owner; });   // the author goes last
-    if (byToken['']) rows.push({ name: 'Без персонального лінка', token: '', v: byToken[''] });
+    if (byToken['']) rows.push({ name: 'Лише обкладинка (часто автоперевірка посилання)', token: '', v: byToken[''] });
     r.viewers.forEach(function(v){ if (v.token && !r.recipients.some(function(x){ return x.token === v.token; })) rows.push({ name: 'Невідомий лінк (' + v.token + ')', token: v.token, v: v }); });
 
     var table = '<table><thead><tr><th>Хто</th><th>Візити</th><th>Пристрої</th><th>Читав</th><th>Ціни</th><th>Кнопки</th><th>Останній</th><th></th></tr></thead><tbody>' +
@@ -479,7 +479,7 @@ input[type=file]{padding:8px;background:var(--soft)}
           '<button class="btn btn-ghost btn-sm" type="button" id="arch">' + (p.archived ? 'Повернути з архіву' : 'В архів') + '</button>' +
         '</div></div>' +
       '<h3 style="font-size:16px;margin-top:6px">Хто що робив</h3>' +
-      '<p class="note">Посилання одне для всіх, один рядок = один читач (новий пристрій). Впізнали людину: «Хто це?», і два її пристрої зіллються в один рядок. «Ціни» = сумарний час на слайді з data-track="pricing".</p>' +
+      '<p class="note">Посилання одне для всіх, один рядок = один читач. Перший, хто гортає далі обкладинки, рахується першою людиною зі списку «Кому». Помилились: виправте кнопкою під сповіщенням у Telegram. Впізнали іншого читача: «Хто це?», і рядки зіллються. «Ціни» = сумарний час на слайді з data-track="pricing".</p>' +
       table +
       '<div class="p-head" style="margin:22px 0 6px"><h3 style="font-size:16px">Час на слайдах</h3>' + (people.length ? sel : '') + '</div>' +
       '<p class="note">Скільки секунд кожен слайд був на екрані. Кораловим виділено ціни. Слайд, який перечитують найдовше, і є головне заперечення: з нього починати фолоуап.</p>' +

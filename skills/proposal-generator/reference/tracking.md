@@ -50,20 +50,27 @@ Send ONE link, the clean URL. The rep (or the client's sales team) sends it, not
 
 ## Who is reading, with one link
 
-Every new browser becomes its own reader: «Читач 2 · iPhone · <city> · <network>» (city and network come from
-Cloudflare and are stored with the reader, so mention analytics in your privacy notice if you need one).
-Press «Хто це?» in the dashboard to name a reader; the same name on two rows merges a phone and a laptop into one
-person. Naming is a guess from city, device and time: say «looks like», not «it is». One link creates at most 40
-readers, later ones share the row «без персонального лінка». `--gate` (or the checkbox) asks for a work email
+The link is addressed to the FIRST person in `--to` («Кому»). The first browser that scrolls past the cover is
+recorded as that person. Every later browser alerts as «Ще хтось читає» with its device, city and network, and
+buttons under the Telegram message («Це <name>», «Хтось інший», «Це я») name it in one tap; that browser keeps the
+name afterwards. «First reader = addressee» is a guess: correct it with the same buttons. Without Telegram, name the
+other readers with «Хто це?» in the dashboard; the same name on two rows merges a phone and a laptop.
+
+Opens that never leave the cover are not alerted and share one row «лише обкладинка»: messengers open every link they
+deliver, and that looks exactly the same. City comes from Cloudflare and is stored with the reader, so mention
+analytics in your privacy notice if you need one. One link creates at most 40 readers. `node --no-warnings test.mjs`
+in `tracker/` checks this logic without a network.
+
+`--gate` (or the checkbox) asks for a work email
 before the page opens: exact names, one extra step for the buyer. Use it only when the user asks.
 
 ## What arrives in Telegram
 
 | Alert | Fires when | Read it as |
 |---|---|---|
-| 👀 first open | first visit of a new reader | it landed, nothing more |
+| 👀 first open | the addressee scrolled past the cover | it landed, nothing more |
 | 🔁 came back | new visit after 6h+ of silence | they are weighing it: follow up today |
-| 📨 new device | an old personal `?r=` link opened on a new device | the same person's phone or a colleague |
+| 👥 someone else | one more browser reads the same link | a colleague or a second device: tap who it is |
 | 💰 reading pricing | pricing slide on screen 10s+ in total | price is being judged: offer the cost breakdown or a call |
 | ✅ button | any `data-track` button clicked | act now |
 

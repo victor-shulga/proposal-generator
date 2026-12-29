@@ -148,7 +148,8 @@ dashboard («+ Новий пропоузал» → «Завантажити фа
 and gives ONE link; no other hosting is needed.
 
 **A lead always gets exactly one link**: the clean `/p/<id>/` URL. Never offer two, never one per person: nobody
-sends two links in one message, and people forward whatever they got. The tracker tells readers apart by device.
+sends two links in one message, and people forward whatever they got. Put the addressee
+FIRST in `--to`: the first browser that scrolls past the cover is recorded as that person.
 
 If the proposal already lives on another host
 the user owns, register it instead:
@@ -160,8 +161,8 @@ scripts/proposal-track.py snippet <client>-<deal>   # paste: <meta> tags into <h
 ```
 
 Or do the same from the dashboard at the tracker Worker root (form → links + snippet). Redeploy, open the live page once with `?pt=off` to mute your own browser, and send the ONE
-clean link. Alerts go to Telegram (first open, came back after 6h, a new reader =
-a colleague or the same person's second device, 10s+ on pricing, any button). `scripts/proposal-track.py report <id>` before every
+clean link. Alerts go to Telegram (first open, came back after 6h, «ще хтось читає» =
+a colleague or a second device, named with one tap, 10s+ on pricing, any button). `scripts/proposal-track.py report <id>` before every
 follow-up: the slide they re-read is the objection to answer.
 
 ## Step 7 — Memory
