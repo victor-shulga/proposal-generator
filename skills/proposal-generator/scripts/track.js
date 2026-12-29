@@ -1,7 +1,7 @@
 /* Proposal tracker snippet. Paste inline before </body>, after the two meta tags:
  *   <meta name="pt-endpoint" content="https://<worker>.workers.dev">
  *   <meta name="pt-id" content="<proposal-id>">
- * Each recipient gets their own link: <proposal-url>?r=<token>.
+ * Everybody gets the same clean link; the Worker makes every new browser its own reader. Old ?r=<token> links still work.
  * Mark slides worth watching with data-track="pricing" (or any name) on the <section class="slide">,
  * and buttons/links with data-track="<label>". Silent on file://, in print, in headless Chrome,
  * and for the owner (open once with ?pt=off to mute this browser, ?pt=on to undo).

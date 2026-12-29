@@ -2,8 +2,8 @@
 name: proposal-generator
 description: >
   Generates two client-ready sales proposals as single-file HTML on the client's own brand
-  and hosts them in its own proposal tracker (Cloudflare Worker + D1 + dashboard): one link
-  per recipient, who opened, minutes per slide, pricing reads, forwards, clicks, Telegram
+  and hosts them in its own proposal tracker (Cloudflare Worker + D1 + dashboard): ONE link
+  per lead, who opened, minutes per slide, pricing reads, forwards, clicks, Telegram
   alerts. Variant A = CALL DECK (a slide deck presented on a call, Viktor Shulga's high-ticket
   proposal framework). Variant B = SEND PROPOSAL (a document that sells without a human).
   Optionally first CRITIQUES existing quotes/proposals (quote-vs-proposal reframe). Use when
@@ -145,7 +145,12 @@ next free 460X/461X port (check existing — many are taken), `preview_start` �
 Full guide: `reference/tracking.md` (first time: it sets up the tracker Worker and its dashboard in the
 user's Cloudflare account). Default: upload the proposal `.html` (plus `assets/` if any) in the tracker
 dashboard («+ Новий пропоузал» → «Завантажити файл»). The Worker hosts it at `/p/<id>/`, injects tracking
-and gives one link per person; no other hosting is needed. If the proposal already lives on another host
+and gives ONE link; no other hosting is needed.
+
+**A lead always gets exactly one link**: the clean `/p/<id>/` URL. Never offer two, never one per person: nobody
+sends two links in one message, and people forward whatever they got. The tracker tells readers apart by device.
+
+If the proposal already lives on another host
 the user owns, register it instead:
 
 ```bash
@@ -154,9 +159,9 @@ scripts/proposal-track.py add <client>-<deal> --url <live send-proposal URL> \
 scripts/proposal-track.py snippet <client>-<deal>   # paste: <meta> tags into <head>, <script> before </body>
 ```
 
-Or do the same from the dashboard at the tracker Worker root (form → links + snippet). Redeploy, open the live page once with `?pt=off` to mute your own browser, and hand out one
-`?r=<token>` link per person. Alerts go to Telegram (first open, came back after 6h, new device =
-likely forwarded, 10s+ on pricing, any button). `scripts/proposal-track.py report <id>` before every
+Or do the same from the dashboard at the tracker Worker root (form → links + snippet). Redeploy, open the live page once with `?pt=off` to mute your own browser, and send the ONE
+clean link. Alerts go to Telegram (first open, came back after 6h, a new reader =
+a colleague or the same person's second device, 10s+ on pricing, any button). `scripts/proposal-track.py report <id>` before every
 follow-up: the slide they re-read is the objection to answer.
 
 ## Step 7 — Memory

@@ -279,22 +279,22 @@ input[type=file]{padding:8px;background:var(--soft)}
     <input name="id" pattern="[a-z0-9][a-z0-9\-]*" placeholder="client-deal" required>
     <label>Кому <small>одна людина на рядок, пошта через кому: тоді форма пошти впізнає людину, а не створить новий рядок</small></label>
     <textarea name="recipients" rows="3" placeholder="Jane Doe (CEO), jane@acme.com&#10;John Roe (CFO), john@acme.com"></textarea>
-    <label class="gate-l" style="display:flex;gap:8px;align-items:flex-start;margin-top:8px;font-weight:500"><input name="gate" type="checkbox" style="width:auto;margin-top:3px"> <span>Одне посилання для всіх: питати робочу пошту при відкритті <small>кожен, хто відкриє, з'явиться у звіті під своєю поштою, навіть якщо лінк переслали; «Кому» можна лишити порожнім</small></span></label>
+    <label class="gate-l" style="display:flex;gap:8px;align-items:flex-start;margin-top:8px;font-weight:500"><input name="gate" type="checkbox" style="width:auto;margin-top:3px"> <span>Питати робочу пошту при відкритті <small>кожен, хто відкриє, з'явиться у звіті під своєю поштою, навіть якщо лінк переслали; «Кому» можна лишити порожнім</small></span></label>
     <label>ID компанії в Twenty <small>необов'язково; тоді з'явиться сигнал F12</small></label>
     <input name="crm" placeholder="uuid компанії">
     <div class="err" id="new-err"></div>
     <div class="row">
       <button class="btn btn-ghost" type="button" id="dlg-cancel">Скасувати</button>
-      <button class="btn btn-primary" type="submit">Створити й дати лінки</button>
+      <button class="btn btn-primary" type="submit">Створити й дати лінк</button>
     </div>
   </form>
   <div class="dlg hidden" id="new-done">
-    <h2>Готово: лінки для кожного</h2>
+    <h2>Готово: одне посилання для всіх</h2>
     <p id="done-link" style="color:var(--muted);font-size:14px;margin:8px 0 0">Крок 1. Вставте код у сторінку (meta-теги в &lt;head&gt;, скрипт перед &lt;/body&gt;) і передеплойте.<br>
       Крок 2. Відкрийте сторінку один раз зі своїм лінком <code>?pt=off</code>, щоб не рахувати себе.<br>
-      Крок 3. Кожній людині свій лінк.</p>
+      Крок 3. Надішліть одне посилання. Кожен новий пристрій з'явиться у звіті окремим читачем.</p>
     <p id="done-file" class="hidden" style="color:var(--muted);font-size:14px;margin:8px 0 0">Пропоузал викладено на цьому домені, трекінг уже вшитий.
-      «Подивитись» відкриває його без запису в статистику. Кожній людині надсилайте її власний лінк.</p>
+      «Подивитись» відкриває його без запису в статистику. Посилання одне: кожен новий пристрій з'явиться у звіті окремим читачем.</p>
     <div class="row" style="justify-content:flex-start;flex-wrap:wrap">
       <a class="btn btn-primary btn-sm hidden" id="preview" target="_blank" rel="noopener">Подивитись пропоузал</a>
       <button class="btn btn-ghost btn-sm" type="button" id="copy-snippet">Скопіювати код для сторінки</button>
@@ -335,7 +335,6 @@ input[type=file]{padding:8px;background:var(--soft)}
   function secs(ms){ var s = Math.round((ms || 0) / 1000); return s >= 60 ? Math.floor(s/60) + ' хв ' + (s%60) + ' с' : s + ' с'; }
   function toast(t){ var el = $('#toast'); el.textContent = t; el.classList.add('on'); setTimeout(function(){ el.classList.remove('on'); }, 1800); }
   function copy(text, msg){ navigator.clipboard.writeText(text).then(function(){ toast(msg || 'Скопійовано'); }); }
-  function linkFor(p, token){ if (!p.url) return '?r=' + token; return p.url + (p.url.indexOf('?') < 0 ? '?' : '&') + 'r=' + token; }
 
   function showLogin(msg){ $('#app').classList.add('hidden'); $('#login').classList.remove('hidden'); $('#login-err').textContent = msg || ''; }
   function showApp(){ $('#login').classList.add('hidden'); $('#app').classList.remove('hidden'); }
@@ -370,7 +369,7 @@ input[type=file]{padding:8px;background:var(--soft)}
     var a = active();
     var cards = [
       [a.length, '', 'активних пропоузалів'],
-      [sum('opened'), ' / ' + sum('recipients'), 'людей відкрили зі своїх лінків'],
+      [sum('opened'), ' / ' + sum('recipients'), 'читачів відкрили'],
       [sum('returned'), '', 'повернулись після паузи'],
       [sum('pricing'), '', 'читали ціни 10+ с'],
       [sum('forwarded'), '', 'відкрили з 2+ пристроїв'],
@@ -460,8 +459,7 @@ input[type=file]{padding:8px;background:var(--soft)}
           '<td class="num">' + (pricing ? '<span class="strong">' + secs(pricing) + '</span>' : '<span class="no">—</span>') + '</td>' +
           '<td>' + (clicks ? '<span class="yes">' + clicks + '</span>' : '<span class="no">—</span>') + '</td>' +
           '<td class="num">' + (v ? ago(v.last_ts) : '—') + '</td>' +
-          '<td style="white-space:nowrap">' + (x.token ? '<button class="btn btn-ghost btn-sm" type="button" data-who="' + esc(x.token) + '" title="Вказати ім\'я і пошту або злити з людиною зі списку">Хто це?</button> ' +
-            '<button class="btn btn-ghost btn-sm" type="button" data-copy="' + esc(linkFor(p, x.token)) + '">Лінк</button>' : '') + '</td></tr>';
+          '<td style="white-space:nowrap">' + (x.token ? '<button class="btn btn-ghost btn-sm" type="button" data-who="' + esc(x.token) + '" title="Вказати ім\'я і пошту або злити з людиною зі списку">Хто це?</button>' : '') + '</td></tr>';
       }).join('') + '</tbody></table>';
 
     var people = rows.filter(function(x){ return x.v; });
@@ -474,13 +472,14 @@ input[type=file]{padding:8px;background:var(--soft)}
         '<div class="det-meta">' + (p.url ? '<a href="' + esc(p.url) + '" target="_blank" rel="noopener">' + esc(p.url) + '</a> · ' : '') + 'id ' + esc(p.id) +
         (p.crm_company_id ? ' · Twenty ✓' : '') + '</div></div>' +
         '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
+          (p.url ? '<button class="btn btn-ghost btn-sm" type="button" data-copy="' + esc(p.url) + '">Скопіювати лінк</button>' : '') +
           '<button class="btn btn-ghost btn-sm" type="button" id="add-people">+ Людина</button>' +
           (p.hosted ? '<a class="btn btn-ghost btn-sm" target="_blank" rel="noopener" href="' + esc(p.url + '?pt=off') + '">Подивитись</a>'
                     : '<button class="btn btn-ghost btn-sm" type="button" id="snip">Код для сторінки</button>') +
           '<button class="btn btn-ghost btn-sm" type="button" id="arch">' + (p.archived ? 'Повернути з архіву' : 'В архів') + '</button>' +
         '</div></div>' +
       '<h3 style="font-size:16px;margin-top:6px">Хто що робив</h3>' +
-      '<p class="note">Один рядок = один персональний лінк. «Пристрої» більше 1 = лінк відкривали з різних пристроїв: телефон тієї ж людини або колега. «Ціни» = сумарний час на слайді з data-track="pricing".</p>' +
+      '<p class="note">Посилання одне для всіх, один рядок = один читач (новий пристрій). Впізнали людину: «Хто це?», і два її пристрої зіллються в один рядок. «Ціни» = сумарний час на слайді з data-track="pricing".</p>' +
       table +
       '<div class="p-head" style="margin:22px 0 6px"><h3 style="font-size:16px">Час на слайдах</h3>' + (people.length ? sel : '') + '</div>' +
       '<p class="note">Скільки секунд кожен слайд був на екрані. Кораловим виділено ціни. Слайд, який перечитують найдовше, і є головне заперечення: з нього починати фолоуап.</p>' +
@@ -633,11 +632,8 @@ input[type=file]{padding:8px;background:var(--soft)}
       $('#done-file').classList.toggle('hidden', !hosting); $('#done-link').classList.toggle('hidden', hosting);
       $('#copy-snippet').classList.toggle('hidden', hosting);
       var pv = $('#preview'); pv.classList.toggle('hidden', !hosting); if (hosting) pv.href = body.url + '?pt=off';
-      $('#new-links').innerHTML = res.recipients.map(function(x){
-        var u = linkFor(body, x.token);
-        return '<div class="link-row"><div><div class="n">' + esc(x.name) + '</div><div class="u">' + esc(u) + '</div></div>' +
-          '<button class="btn btn-ghost btn-sm" type="button" data-copy="' + esc(u) + '">Копіювати</button></div>';
-      }).join('') || '<div class="empty">Без отримувачів: усі відкриття підуть як «без персонального лінка».</div>';
+      $('#new-links').innerHTML = '<div class="link-row"><div><div class="u">' + esc(body.url) + '</div></div>' +
+        '<button class="btn btn-ghost btn-sm" type="button" data-copy="' + esc(body.url) + '">Копіювати</button></div>';
       $('#new-links').querySelectorAll('[data-copy]').forEach(function(b){ b.addEventListener('click', function(){ copy(b.dataset.copy, 'Лінк скопійовано'); }); });
       $('#copy-snippet').onclick = function(){ snippet(res.id).then(function(s){ copy(s, 'Код скопійовано'); }); };
     }).catch(function(err){ btn.disabled = false; $('#new-err').textContent = 'Не вийшло: ' + err.message; });

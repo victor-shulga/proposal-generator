@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Proposal tracker CLI: register a proposal, hand out per-recipient links, read who did what.
+"""Proposal tracker CLI: register a proposal, give ONE shared link, read who did what.
 
   proposal-track.py add <id> --url <proposal-url> --label "<title>" --to "Jane Doe" --to "John Roe" [--crm <company-id>]
   proposal-track.py report <id>
@@ -60,10 +60,9 @@ def cmd_add(a):
     })
     sep = '&' if '?' in a.url else '?'
     print(f'✓ {res["id"]} зареєстровано')
-    for r in res['recipients']:
-        print(f'  {r["name"]:<28} {a.url}{sep}r={r["token"]}')
-    if not res['recipients']:
-        print('  (без отримувачів: усі відкриття підуть як «без персонального лінка»)')
+    print(f'  одне посилання для всіх: {a.url}')
+    if res['recipients']:
+        print('  чекаємо читачів: ' + ', '.join(r['name'] for r in res['recipients']))
     print(f'\nСвій перегляд без трекінгу: відкрийте один раз {a.url}{sep}pt=off')
 
 

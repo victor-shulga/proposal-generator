@@ -10,7 +10,7 @@ add it to the call deck too when the deck is left behind after the call.
 |---|---|---|
 | Worker + D1 | `tracker/` in github.com/victor-shulga/proposal-generator | stores beacons, decides alerts, pings Telegram, optionally raises a CRM signal |
 | `scripts/track.js` | pasted inline into the proposal | open, seconds per slide, button clicks; no cookies, no third-party script |
-| `scripts/proposal-track.py` | CLI | register a proposal, print per-recipient links, print the snippet, read the report |
+| `scripts/proposal-track.py` | CLI | register a proposal, print the one shared link, print the snippet, read the report |
 | Dashboard | `tracker/public/index.html`, served at the Worker root `/` | the same as the CLI with a UI: proposals, who read what, seconds per slide, event feed, new proposal form with links and snippet, archive. Asks for `ADMIN_TOKEN` once, keeps it in that browser |
 
 Config lives outside the repo: `~/.config/proposal-tracker/endpoint` (Worker URL) and
@@ -19,8 +19,8 @@ Config lives outside the repo: `~/.config/proposal-tracker/endpoint` (Worker URL
 ## Fastest path: upload in the dashboard
 
 Dashboard → «+ Новий пропоузал» → «Завантажити файл»: pick the proposal `.html` (plus its `assets/` folder if it
-has images), check the pricing slide the form guessed from the headings, add recipients. The Worker stores the files
-in R2, serves them at `/p/<id>/` with the snippet and `pt-pricing` injected, and returns one link per person and a
+has images), check the pricing slide the form guessed from the headings, add the expected readers. The Worker stores the files
+in R2, serves them at `/p/<id>/` with the snippet and `pt-pricing` injected, and returns ONE shared link and a
 «Подивитись» link (`?pt=off`). No Netlify site, no code to paste. Slides are named by their first heading in the
 report; any link that leaves the page (mailto, calendar, PDF) counts as a click.
 
@@ -32,12 +32,12 @@ report; any link that leaves the page (mailto, calendar, PDF) counts as a click.
    - Other slides worth watching: any `data-track="<name>"` (e.g. `cases`, `faq`), otherwise they show as «слайд N».
    - Every CTA and the PDF cost-breakdown button: `data-track="<label>"` (e.g. `data-track="Book a call"`,
      `data-track="Cost breakdown PDF"`). A click = instant alert.
-2. **Register it and get the links** (one link per person, never one shared link):
+2. **Register it and get ONE link** (the same for everybody, never one per person):
    ```bash
    scripts/proposal-track.py add <client>-<deal> --url https://<client>-proposals.netlify.app/send-proposal.html \
      --label "<Client> · <deal>" --to "Jane Doe (CEO)" --to "John Roe (CFO)" [--crm <twenty-company-id>]
    ```
-   Id: lowercase, digits, dashes. Re-running `add` with a new `--to` adds a person and keeps the old tokens.
+   Id: lowercase, digits, dashes. `--to` = people expected to read it.
 3. **Paste the snippet** right before `</body>`:
    ```bash
    scripts/proposal-track.py snippet <client>-<deal>   # 2 <meta> tags for <head> + one inline <script>
@@ -46,15 +46,24 @@ report; any link that leaves the page (mailto, calendar, PDF) counts as a click.
    (`?pt=on` undoes it). The snippet is also silent on `file://`, in headless Chrome (verify-deck, PDF export)
    and when `navigator.webdriver` is set, so Step 6 checks never pollute the numbers.
 
-Send each person their own `?r=<token>` link. The rep (or the client's sales team) sends it, not us.
+Send ONE link, the clean URL. The rep (or the client's sales team) sends it, not us.
+
+## Who is reading, with one link
+
+Every new browser becomes its own reader: «Читач 2 · iPhone · <city> · <network>» (city and network come from
+Cloudflare and are stored with the reader, so mention analytics in your privacy notice if you need one).
+Press «Хто це?» in the dashboard to name a reader; the same name on two rows merges a phone and a laptop into one
+person. Naming is a guess from city, device and time: say «looks like», not «it is». One link creates at most 40
+readers, later ones share the row «без персонального лінка». `--gate` (or the checkbox) asks for a work email
+before the page opens: exact names, one extra step for the buyer. Use it only when the user asks.
 
 ## What arrives in Telegram
 
 | Alert | Fires when | Read it as |
 |---|---|---|
-| 👀 first open | first visit on that person's link | it landed, nothing more |
+| 👀 first open | first visit of a new reader | it landed, nothing more |
 | 🔁 came back | new visit after 6h+ of silence | they are weighing it: follow up today |
-| 📨 new device | same link, a device not seen before | forwarded to a colleague: ask who else is involved |
+| 📨 new device | an old personal `?r=` link opened on a new device | the same person's phone or a colleague |
 | 💰 reading pricing | pricing slide on screen 10s+ in total | price is being judged: offer the cost breakdown or a call |
 | ✅ button | any `data-track` button clicked | act now |
 

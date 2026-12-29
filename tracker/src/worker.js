@@ -29,6 +29,7 @@
 const REOPEN_GAP_MS = 6 * 3600e3;   // a visit after 6h of silence counts as "came back"
 const PRICING_MIN_MS = 10e3;        // pricing slide must stay on screen 10s to count as read
 const MAX_BODY = 8192;
+const MAX_READERS = 40;             // readers one shared link can create
 const EMAIL_IN = /[^\s<>,;()@]+@[^\s<>,;()@]+\.[^\s<>,;()@]{2,}/;
 const MAX_FILE = 20 * 1024 * 1024;
 const TYPES = {
@@ -77,14 +78,15 @@ async function beacon(req, env, ctx) {
   // Unknown proposal = someone else's page or a scraper. Drop silently.
   if (!proposal) return new Response(null, { status: 204 });
 
-  const r = clean(b.r, 32) || '';
-  const v = clean(b.v, 40) || 'anon';
+  const v = clean(b.v, 32) || 'anon';
+  let r = clean(b.r, 32) || '';
   const s = clean(b.s, 40) || 'nosession';
   const now = Date.now();
   const country = req.cf && req.cf.country || '';
   const ua = (req.headers.get('user-agent') || '').slice(0, 200);
   const events = Array.isArray(b.ev) ? b.ev.slice(0, 50) : [];
 
+  if (!r && events.length) r = await reader(req, env, p, v, ua);
   let recipient = r
     ? await env.DB.prepare('SELECT * FROM recipients WHERE proposal_id = ? AND token = ?').bind(p, r).first()
     : null;
@@ -149,6 +151,28 @@ async function beacon(req, env, ctx) {
 
   ctx.waitUntil(fire(env, proposal, r, alerts, now));
   return new Response(null, { status: 204 });
+}
+
+// One shared link: every new browser becomes its own reader ("Читач 2 · iPhone · Lviv · Kyivstar"),
+// so the report and alerts tell people apart. Name or merge readers in the dashboard (/admin/person).
+// shortcut: a phone and a laptop of one person are two readers until merged by hand.
+async function reader(req, env, p, v, ua) {
+  if (v.length <= 8) return '';   // 8 chars = a personal token; a browser id is longer
+  const known = await env.DB.prepare('SELECT 1 FROM recipients WHERE proposal_id = ? AND token = ?').bind(p, v).first();
+  if (known) return v;
+  const { n } = await env.DB.prepare(
+    'SELECT COUNT(*) AS n FROM recipients WHERE proposal_id = ? AND length(token) > 8').bind(p).first();
+  if (n >= MAX_READERS) return '';   // a public endpoint: cap how many readers (and alerts) one link can mint
+  const name = [`Читач ${n + 1}`, device(ua), clean(req.cf?.city, 40), clean(req.cf?.asOrganization, 40)].filter(Boolean).join(' · ');
+  await env.DB.prepare('INSERT OR IGNORE INTO recipients (proposal_id, token, name, created_ts) VALUES (?,?,?,?)')
+    .bind(p, v, name, Date.now()).run();
+  return v;
+}
+
+function device(ua) {
+  const hit = [[/iPhone/, 'iPhone'], [/iPad/, 'iPad'], [/Android/, 'Android'], [/Macintosh/, 'Mac'], [/Windows/, 'Windows'], [/Linux/, 'Linux']]
+    .find(([re]) => re.test(ua));
+  return hit ? hit[1] : null;
 }
 
 // One alert per kind per recipient per 6h, so a long read does not spam the chat.
