@@ -15,7 +15,6 @@
  *   POST /admin/archive          {id, archived: true|false}         (Bearer ADMIN_TOKEN)
  *   PUT  /admin/upload?p=<id>&path=<file>   upload one file of a hosted proposal (Bearer ADMIN_TOKEN, R2)
  *   GET  /p/<id>/[path]          hosted proposal; HTML gets the tracking snippet injected
- *   GET  /who                     signed button from a Telegram alert: names a reader in one tap
  *   POST /admin/person           {p, token, who} name a row: "Name, email", or "я" (Bearer ADMIN_TOKEN)
  *   POST /identify               {p, email} -> recipient token, for proposals with one shared link (gate)
  *   GET  /                       dashboard (static, public/; data needs the token)
@@ -47,7 +46,6 @@ export default {
       if (req.method === 'OPTIONS') return cors(new Response(null, { status: 204 }));
       if (url.pathname === '/health') return json({ ok: true });
       if (url.pathname === '/e' && req.method === 'POST') return cors(await beacon(req, env, ctx));
-      if (url.pathname === '/who' && req.method === 'GET') return await whoTap(url, env);
       if (url.pathname === '/identify' && req.method === 'POST') return cors(await identify(req, env));
       if (url.pathname.startsWith('/p/') && req.method === 'GET') return serveHosted(url, env);
       if (url.pathname.startsWith('/admin/')) {
@@ -135,18 +133,17 @@ async function beacon(req, env, ctx) {
 
   const who = recipient ? recipient.name : 'Хтось';
   const title = proposal.label || proposal.id;
-  const alerts = [];   // [kind, text, buttons]
-  const place = [device(ua), clean(req.cf?.city, 40) || country, clean(req.cf?.asOrganization, 40)].filter(Boolean).join(' · ');
+  const alerts = [];
+  const place = [device(ua), clean(req.cf?.city, 40) || country, (clean(req.cf?.asOrganization, 40) || '').replace(/^AS\d+.*/, '')].filter(Boolean).join(' · ');
 
   if (person && !readBefore) {
-    const buttons = shared && r ? await whoButtons(req, env, p, r, recipient.token) : null;
     const unnamed = shared && (!recipient || recipient.token === v);
     if (unnamed && (await expected(env, p)).length) {
-      alerts.push(['new_device', `👥 Ще хтось читає «${title}»\n${place}\nКолега або другий пристрій. Хто це?`, buttons]);
+      alerts.push(['new_device', `👥 Ще хтось читає «${title}»\n${place}`]);
     } else if (otherReader) {
-      alerts.push(['new_device', `📨 «${title}» читають з лінка ${who} на новому пристрої\n${place}`, buttons]);
+      alerts.push(['new_device', `📨 «${title}» читають з лінка ${who} на новому пристрої\n${place}`]);
     } else {
-      alerts.push(['first_open', `👀 ${who} читає «${title}»\n${place}`, buttons]);
+      alerts.push(['first_open', `👀 ${who} читає «${title}»\n${place}`]);
     }
   } else if (readBefore && hits.some(h => h.type === 'open') && prev?.last_ts && now - prev.last_ts > REOPEN_GAP_MS) {
     alerts.push(['reopen', `🔁 ${who} знову читає «${title}» (востаннє ${ago(now - prev.last_ts)} тому)`]);
@@ -166,8 +163,8 @@ async function beacon(req, env, ctx) {
 }
 
 // One shared link, addressed to the first person in the list. The first browser that really reads is that
-// person; every later browser is a separate reader ("Читач 2 · iPhone · Lviv") until named with a button.
-// shortcut: "first reader = addressee" is a guess; the alert buttons and «Хто це?» correct it.
+// person; every later browser is a separate reader ("Читач 2 · iPhone · Lviv") until named in the dashboard.
+// shortcut: "first reader = addressee" is a guess, nobody is asked to confirm it.
 async function knownReader(env, p, v) {
   if (v.length <= 8) return '';   // 8 chars = a personal token; a browser id is longer
   return await env.DB.prepare('SELECT 1 FROM recipients WHERE proposal_id = ? AND token = ?').bind(p, v).first() ? v : '';
@@ -199,39 +196,6 @@ async function expected(env, p) {
        AND COALESCE(owner, 0) = 0 ORDER BY rowid LIMIT 4`).bind(p).all()).results;
 }
 
-// Buttons under an alert: signed links, so naming a reader takes one tap and needs no Telegram webhook.
-async function whoButtons(req, env, p, v, current) {
-  const base = new URL(req.url).origin;
-  const link = async to => `${base}/who?${new URLSearchParams({ p, t: v, to, k: await sign(env, [p, v, to].join('|')) })}`;
-  const rows = [];
-  for (const x of await expected(env, p)) if (x.token !== current) rows.push([{ text: `Це ${x.name}`.slice(0, 60), url: await link(x.token) }]);
-  rows.push([{ text: 'Хтось інший', url: await link('other') }, { text: 'Це я', url: await link('me') }]);
-  return rows;
-}
-
-async function sign(env, text) {
-  const enc = new TextEncoder();
-  const key = await crypto.subtle.importKey('raw', enc.encode(env.ADMIN_TOKEN), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
-  const mac = new Uint8Array(await crypto.subtle.sign('HMAC', key, enc.encode(text)));
-  return Array.from(mac, x => x.toString(16).padStart(2, '0')).join('');
-}
-
-async function whoTap(url, env) {
-  const [p, t, to, k] = ['p', 't', 'to', 'k'].map(x => clean(url.searchParams.get(x), 64) || '');
-  if (!env.ADMIN_TOKEN || k !== await sign(env, [p, t, to].join('|'))) return new Response('Not found', { status: 404 });
-  const row = await env.DB.prepare('SELECT * FROM recipients WHERE proposal_id = ? AND token = ?').bind(p, t).first();
-  const target = to !== 'other' && to !== 'me' && await env.DB.prepare(
-    'SELECT * FROM recipients WHERE proposal_id = ? AND token = ?').bind(p, to).first();
-  if (!row || (!target && to !== 'other' && to !== 'me')) return new Response('Not found', { status: 404 });
-  await env.DB.prepare('UPDATE recipients SET alias_of = ?, owner = ? WHERE proposal_id = ? AND token = ?')
-    .bind(target ? target.token : null, to === 'me' ? 1 : null, p, t).run();
-  const said = target ? `Записано: це ${target.name}` : to === 'me' ? 'Записано: це ви, сповіщень не буде' : `Записано окремо: ${row.name}`;
-  const esc = x => x.replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
-  return new Response(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Трекер</title>
-<body style="font:600 20px/1.4 system-ui;padding:48px 24px;text-align:center;color:#161513">${esc(said)}`,
-    { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' } });
-}
-
 function device(ua) {
   const hit = [[/iPhone/, 'iPhone'], [/iPad/, 'iPad'], [/Android/, 'Android'], [/Macintosh/, 'Mac'], [/Windows/, 'Windows'], [/Linux/, 'Linux']]
     .find(([re]) => re.test(ua));
@@ -241,14 +205,14 @@ function device(ua) {
 // One alert per kind per recipient per 6h, so a long read does not spam the chat.
 async function fire(env, proposal, r, alerts, now) {
   let sent = 0;
-  for (const [kind, text, buttons] of alerts) {
+  for (const [kind, text] of alerts) {
     const last = await env.DB.prepare(
       'SELECT ts FROM alerts WHERE proposal_id = ? AND recipient = ? AND kind = ? ORDER BY ts DESC LIMIT 1'
     ).bind(proposal.id, r, kind).first();
     if (last && now - last.ts < REOPEN_GAP_MS) continue;
     await env.DB.prepare('INSERT INTO alerts (proposal_id, recipient, kind, ts) VALUES (?,?,?,?)')
       .bind(proposal.id, r, kind, now).run();
-    await telegram(env, text, buttons);
+    await telegram(env, text);
     sent++;
   }
   // A CRM signal only for intent, not for a first glance: came back, forwarded, read pricing, clicked.
@@ -257,13 +221,12 @@ async function fire(env, proposal, r, alerts, now) {
 
 /* ── integrations ────────────────────────────────────────────────────────── */
 
-async function telegram(env, text, buttons) {
+async function telegram(env, text) {
   if (!env.TELEGRAM_BOT_TOKEN || !env.TELEGRAM_CHAT_ID) return;
   await fetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/sendMessage`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ chat_id: env.TELEGRAM_CHAT_ID, text, disable_web_page_preview: true,
-      ...(buttons ? { reply_markup: { inline_keyboard: buttons } } : {}) }),
+    body: JSON.stringify({ chat_id: env.TELEGRAM_CHAT_ID, text, disable_web_page_preview: true }),
   }).catch(() => {});
 }
 

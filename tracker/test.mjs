@@ -24,14 +24,9 @@ assert.equal(m.length, 1); assert.match(m[0].text, /^👀 Anna \(CMO\) чита�
 assert.equal((await ev(MAC, 'annamac000001', 's1', [read], 'Lviv')).length, 0);
 m = await ev(IPH, 'bobphone00001', 's2', [open, read], 'Kyiv');
 assert.match(m[0].text, /^👥 Ще хтось читає «T»\niPhone · Kyiv/);
-const btn = m[0].reply_markup.inline_keyboard.flat(); assert.deepEqual(btn.map(b => b.text), ['Це Anna (CMO)', 'Це Bob (CEO)', 'Хтось інший', 'Це я']);
-const tap = t => go(btn.find(b => b.text === t).url.replace('http://h', ''), {});
-assert.equal((await go(btn[1].url.replace('http://h', '').replace(/k=./, 'k=z'), {})).status, 404);  // forged link
-assert.match(await (await tap('Це Bob (CEO)')).text(), /це Bob/);
-assert.deepEqual(await rep(), { '(лише обкладинка, часто автоперевірка посилання)': 1, 'Anna (CMO)': 1, 'Bob (CEO)': 1 });
-await tap('Це Anna (CMO)'); assert.equal((await rep())['Anna (CMO)'], 2);                            // can be changed
-await tap('Це я'); assert.equal((await ev(IPH, 'bobphone00001', 's3', [open, { t: 'cta', l: 'x' }], 'Kyiv')).length, 0);  // the author: silent
-await tap('Хтось інший'); m = await ev(IPH, 'bobphone00001', 's4', [{ t: 'cta', l: 'Call' }], 'Kyiv'); assert.match(m[0].text, /Читач 2 · iPhone · Kyiv: натиснуто «Call»/);
+assert.equal(m[0].reply_markup, undefined); assert.doesNotMatch(m[0].text, /\?/);                        // no polls in alerts
+assert.deepEqual(await rep(), { '(лише обкладинка, часто автоперевірка посилання)': 1, 'Anna (CMO)': 1, 'Читач 2 · iPhone · Kyiv': 1 });
+await adm('POST', '/admin/person', { p: 't', token: 'bobphone00001', who: 'Bob (CEO)' }); assert.equal((await rep())['Bob (CEO)'], 1);
 db.prepare('UPDATE events SET ts = ts - 30000000').run();
 m = await ev(MAC, 'annamac000001', 's5', [open], 'Lviv'); assert.match(m[0].text, /^🔁 Anna \(CMO\) знову читає/);
 m = await ev(MAC, 'oldlink000001', 's6', [open, read], 'Lviv', reg.recipients[1].token); assert.match(m[0].text, /^👀 Bob \(CEO\) читає/);  // old ?r= link

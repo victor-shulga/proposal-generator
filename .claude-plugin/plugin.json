@@ -1,6 +1,6 @@
 {
   "name": "proposal-generator",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "Generates two client-ready sales proposals as single-file HTML on the client's own brand: a call deck and a send-alone proposal, with 2-3 pricing tiers and a quote-vs-proposal critique. Includes a self-hosted proposal tracker (Cloudflare Worker + D1 + dashboard): who opened, time on each slide, pricing reads, clicks, forwards, Telegram alerts.",
   "author": {
     "name": "Victor Shulga",

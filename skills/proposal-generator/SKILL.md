@@ -162,7 +162,7 @@ scripts/proposal-track.py snippet <client>-<deal>   # paste: <meta> tags into <h
 
 Or do the same from the dashboard at the tracker Worker root (form → links + snippet). Redeploy, open the live page once with `?pt=off` to mute your own browser, and send the ONE
 clean link. Alerts go to Telegram (first open, came back after 6h, «ще хтось читає» =
-a colleague or a second device, named with one tap, 10s+ on pricing, any button). `scripts/proposal-track.py report <id>` before every
+a colleague or a second device; never ask the user who it is, they do not know, 10s+ on pricing, any button). `scripts/proposal-track.py report <id>` before every
 follow-up: the slide they re-read is the objection to answer.
 
 ## Step 7 — Memory

@@ -51,10 +51,9 @@ Send ONE link, the clean URL. The rep (or the client's sales team) sends it, not
 ## Who is reading, with one link
 
 The link is addressed to the FIRST person in `--to` («Кому»). The first browser that scrolls past the cover is
-recorded as that person. Every later browser alerts as «Ще хтось читає» with its device, city and network, and
-buttons under the Telegram message («Це <name>», «Хтось інший», «Це я») name it in one tap; that browser keeps the
-name afterwards. «First reader = addressee» is a guess: correct it with the same buttons. Without Telegram, name the
-other readers with «Хто це?» in the dashboard; the same name on two rows merges a phone and a laptop.
+recorded as that person. Every later browser alerts as «Ще хтось читає» with its device, city and network.
+Alerts state facts and never ask who it is: the sender does not know either. «First reader = addressee» is a guess.
+If a name does become known, «Хто це?» in the dashboard sets it; the same name on two rows merges a phone and a laptop.
 
 Opens that never leave the cover are not alerted and share one row «лише обкладинка»: messengers open every link they
 deliver, and that looks exactly the same. City comes from Cloudflare and is stored with the reader, so mention
@@ -70,7 +69,7 @@ before the page opens: exact names, one extra step for the buyer. Use it only wh
 |---|---|---|
 | 👀 first open | the addressee scrolled past the cover | it landed, nothing more |
 | 🔁 came back | new visit after 6h+ of silence | they are weighing it: follow up today |
-| 👥 someone else | one more browser reads the same link | a colleague or a second device: tap who it is |
+| 👥 someone else | one more browser reads the same link | a colleague or a second device |
 | 💰 reading pricing | pricing slide on screen 10s+ in total | price is being judged: offer the cost breakdown or a call |
 | ✅ button | any `data-track` button clicked | act now |
 
